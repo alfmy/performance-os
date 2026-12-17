@@ -126,10 +126,21 @@ function tabs(d){
       + (c == null ? '' : ' <span class="ct' + (k === 'today' && c ? ' hot' : '') + '" title="' + esc(t) + '">' + c + '</span>') + '</button>';
   }).join('') + '</nav>';
 }
+// The squad table scrolls inside its own box so the page stays still: the box fills the window below it.
+function fitTable(){
+  const t = $('tbl'); if (!t || !t.offsetParent) return;
+  const top = t.getBoundingClientRect().top + window.scrollY;
+  let h = Math.max(320, window.innerHeight - top - 28);
+  t.style.maxHeight = h + 'px';
+  const extra = document.documentElement.scrollHeight - window.innerHeight; // footer and padding under the table
+  if (extra > 0 && t.scrollHeight > t.clientHeight) t.style.maxHeight = Math.max(320, h - extra) + 'px';
+}
+window.addEventListener('resize', () => { clearTimeout(fitTable._h); fitTable._h = setTimeout(fitTable, 120); });
 function setTab(k, opts){
   if (!TABS.some(t => t[0] === k)) return;
   S.tab = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
   TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
+  if (k === 'squad') requestAnimationFrame(fitTable);
   if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
 }
 document.addEventListener('keydown', e => {
@@ -292,6 +303,7 @@ function renderTable(){
       + '</tr>';
   }).join('');
   $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="9" class="muted" style="padding:24px;text-align:center;cursor:default">No players match.</td></tr>') + '</tbody></table>';
+  fitTable();
   // On mobile show status beside the name
   if (matchMedia('(max-width:700px)').matches) $('tbl').querySelectorAll('tbody tr[data-player]').forEach(tr => { const sc = tr.querySelector('.statuscell'); tr.querySelector('.statusm').outerHTML = sc.innerHTML; });
 }

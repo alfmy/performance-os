@@ -179,8 +179,8 @@ body{min-height:100vh}
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .search{padding:8px 12px;border:1px solid var(--line2);border-radius:10px;font:inherit;width:200px;background:#fff}
 table{width:100%;border-collapse:separate;border-spacing:0}
-.tbl{overflow:auto}
-th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650;text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:#fff}
+.tbl{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650;text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:1;background:#fff;box-shadow:inset 0 -1px 0 var(--line)}
 th button{border:0;background:none;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;padding:0;display:inline-flex;gap:4px;align-items:center}
 th[aria-sort] button{color:var(--text)}
 td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px}
@@ -268,7 +268,7 @@ td.name{font-weight:620}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.6.3"};</script>
+<script>const BOOT = {"version":"0.6.4"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -397,10 +397,21 @@ function tabs(d){
       + (c == null ? '' : ' <span class="ct' + (k === 'today' && c ? ' hot' : '') + '" title="' + esc(t) + '">' + c + '</span>') + '</button>';
   }).join('') + '</nav>';
 }
+// The squad table scrolls inside its own box so the page stays still: the box fills the window below it.
+function fitTable(){
+  const t = $('tbl'); if (!t || !t.offsetParent) return;
+  const top = t.getBoundingClientRect().top + window.scrollY;
+  let h = Math.max(320, window.innerHeight - top - 28);
+  t.style.maxHeight = h + 'px';
+  const extra = document.documentElement.scrollHeight - window.innerHeight; // footer and padding under the table
+  if (extra > 0 && t.scrollHeight > t.clientHeight) t.style.maxHeight = Math.max(320, h - extra) + 'px';
+}
+window.addEventListener('resize', () => { clearTimeout(fitTable._h); fitTable._h = setTimeout(fitTable, 120); });
 function setTab(k, opts){
   if (!TABS.some(t => t[0] === k)) return;
   S.tab = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
   TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
+  if (k === 'squad') requestAnimationFrame(fitTable);
   if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
 }
 document.addEventListener('keydown', e => {
@@ -563,6 +574,7 @@ function renderTable(){
       + '</tr>';
   }).join('');
   $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="9" class="muted" style="padding:24px;text-align:center;cursor:default">No players match.</td></tr>') + '</tbody></table>';
+  fitTable();
   // On mobile show status beside the name
   if (matchMedia('(max-width:700px)').matches) $('tbl').querySelectorAll('tbody tr[data-player]').forEach(tr => { const sc = tr.querySelector('.statuscell'); tr.querySelector('.statusm').outerHTML = sc.innerHTML; });
 }

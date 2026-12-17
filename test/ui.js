@@ -63,6 +63,10 @@ const SHIM = `window.google={script:{run:(function mk(ok,fail){return new Proxy(
   await p.waitForTimeout(300);
   await shot(p, '04-staff-dashboard');
   await p.click('[data-tab="squad"]');
+  await p.waitForTimeout(250);
+  const fit = await p.evaluate(() => { const t = document.getElementById('tbl'); return { inner: t.scrollHeight > t.clientHeight, page: document.documentElement.scrollHeight - innerHeight, box: t.clientHeight }; });
+  if (!fit.inner || fit.page > 60) throw Error('squad table should scroll inside its box, page still: ' + JSON.stringify(fit));
+  await p.evaluate(() => document.getElementById('tbl').scrollTop = 300);
   await shot(p, '04b-staff-squad-tab');
   await p.click('[data-filter="attention"]');
   await p.click('[data-sort="sleep"]');
