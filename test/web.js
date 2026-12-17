@@ -95,6 +95,15 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   await sp.waitForFunction(() => /27 active/.test(document.getElementById('links').innerText), null, { timeout: 8000 });
   await sp.waitForTimeout(300);
   await sp.screenshot({ path: path.join(OUT, 'web-06-imported.png') });
+  // switch off several at once: tick three test players, one button
+  const picks = await sp.$$('#links .pick');
+  for (const c of picks.slice(0, 3)) await c.check();
+  await sp.waitForFunction(() => /3 selected/.test(document.getElementById('picks').innerText), null, { timeout: 3000 });
+  await sp.evaluate(() => document.querySelector('#drawer .dr-body, #drawer') && document.querySelectorAll('#links .pick')[8].scrollIntoView({block:'center'}));
+  await sp.screenshot({ path: path.join(OUT, 'web-06b-picked.png') });
+  sp.once('dialog', d => d.accept());
+  await sp.click('#pickOff');
+  await sp.waitForFunction(() => /24 active · 3 switched off/.test(document.getElementById('links').innerText), null, { timeout: 8000 });
   await sp.click('.drawer-x, [aria-label="Close"]').catch(() => {});
   await sp.setViewportSize({ width: 390, height: 844 });
   await sp.waitForTimeout(300);
