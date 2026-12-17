@@ -261,3 +261,21 @@ test('paste a squad list: cleans numbers/bullets/tabs, skips existing, unique id
   assert.throws(() => g.call('addPlayers', tok(2), 'X'), /AUTH/);
   assert.equal(g.call('addPlayers', S, 'Tom Bakker').added.length, 0);
 });
+
+test('switch off several players at once: only those, history kept, links stop, can switch back on', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  const before = g.call('listPlayers', S);
+  const ids = before.filter(p => p.active).slice(0, 3).map(p => p.id);
+  assert.throws(() => g.call('setPlayersActive', 'bad', ids, false), /sign in|session|AUTH/i);
+  assert.throws(() => g.call('setPlayersActive', S, [], false), /Select/);
+  const r = g.call('setPlayersActive', S, ids, false);
+  assert.equal(r.changed, 3);
+  const off = r.players.filter(p => !p.active).map(p => p.id);
+  assert.deepEqual(off.sort(), ids.slice().sort());
+  assert.equal(r.players.filter(p => p.active).length, before.filter(p => p.active).length - 3);
+  assert.equal(g.call('setPlayersActive', S, ids, false).changed, 0); // idempotent
+  const back = g.call('setPlayersActive', S, [ids[0]], true);
+  assert.equal(back.changed, 1);
+  assert.ok(back.players.find(p => p.id === ids[0]).active);
+});

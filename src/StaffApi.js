@@ -237,6 +237,27 @@ function updatePlayer(session, id, patch) {
   return listPlayers(session);
 }
 
+/** Public (staff): switch several players on or off in one go (e.g. clearing test players). History is kept. */
+function setPlayersActive(session, ids, active) {
+  const me = requireStaff_(session);
+  ids = (Array.isArray(ids) ? ids : []).map(String);
+  if (!ids.length) throw Error('Select at least one player.');
+  if (ids.length > 100) throw Error('Select up to 100 players at a time.');
+  const want = {}; ids.forEach(id => want[id] = 1);
+  const on = active === true, changed = [];
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const t = sheet_(SHEETS.players), vals = t.getDataRange().getValues();
+    const col = vals.map((r, k) => {
+      if (k > 0 && want[String(r[0])] && (r[2] === true) !== on) { changed.push(String(r[1] || r[0])); return [on]; }
+      return [r[2]];
+    });
+    if (changed.length) t.getRange(1, 3, col.length, 1).setValues(col);
+  } finally { lock.releaseLock(); }
+  if (changed.length) audit_(me.email, on ? 'Players switched on' : 'Players switched off', changed.join(', '));
+  return { players: listPlayers(session), changed: changed.length };
+}
+
 /** Public (staff): cancel a player's link and issue a new one (e.g. a link was forwarded). */
 function resetPlayerLink(session, id) {
   const me = requireStaff_(session);

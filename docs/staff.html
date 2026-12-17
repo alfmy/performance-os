@@ -223,6 +223,9 @@ td.name{font-weight:620}
 .formerr{color:var(--crit-ink);font-size:14px;margin-top:12px;font-weight:550}
 .modal{max-width:560px}
 .list .li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pick{width:20px;height:20px;flex:none;accent-color:var(--brand);margin:0;cursor:pointer}
+.picks{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--card);padding:10px 12px;margin:8px 0;border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 24px -6px rgba(0,0,0,.18);font-weight:600}
+.picks span{flex:1}
 .list .li:last-child{border-bottom:0}
 .list .li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:980px){.kpis,.trends{grid-template-columns:repeat(2,1fr)}}
@@ -734,12 +737,12 @@ function openSettings(){
     + '</div>';
   document.body.append(scrim, dr);
   requestAnimationFrame(() => dr.classList.add('on'));
-  scrim.onclick = closeOverlay; $('drClose').onclick = closeOverlay;
+  scrim.onclick = $('drClose').onclick = () => { closeOverlay(); if (S.reload) { S.reload = false; load(); } };
   $('logout').onclick = () => { api('staffLogout', S.session).finally(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
   $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => $('links').textContent = e.message); };
   function showPlayers(ps){
     const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
-    const row = p => '<div class="li"><span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
+    const row = p => '<div class="li">' + (p.active ? '<input type="checkbox" class="pick" data-pick="' + esc(p.id) + '" aria-label="Select ' + esc(p.name) + '">' : '') + '<span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
       + (p.active ? '<button class="btn ghost sm" data-copy="' + esc(p.id) + '">Copy link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
                   : '<button class="btn ghost sm" data-on="' + esc(p.id) + '">Switch on</button>') + '</div>';
     $('links').innerHTML = '<form id="addP" style="display:flex;gap:8px;margin:6px 0 6px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'
@@ -749,14 +752,26 @@ function openSettings(){
       + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span class="small muted" id="bulkInfo" aria-live="polite"></span><button class="btn sm" id="bulkGo" disabled>Add players</button></div></details>'
       + (S.lastImport && S.lastImport.length ? '<div class="hist" style="background:var(--good-wash);color:var(--good-ink)"><span>' + S.lastImport.length + ' player' + (S.lastImport.length === 1 ? '' : 's') + ' added. Send them their links.</span><button class="btn secondary sm" id="copyNew">Copy their links</button></div>' : '')
       + '<div class="li"><span class="muted small">' + act.length + ' active' + (off.length ? ' \u00b7 ' + off.length + ' switched off' : '') + '</span><button class="btn secondary sm" id="copyAll">Copy all links</button></div>'
-      + act.map(row).join('') + off.map(row).join('');
+      + act.map(row).join('')
+      + '<div class="picks" id="picks" hidden><span id="pickN"></span><button type="button" class="btn ghost sm" id="pickNone">Clear</button><button type="button" class="btn danger sm" id="pickOff">Switch off selected</button></div>'
+      + off.map(row).join('');
     const byId = id => ps.find(p => p.id === id);
-    $('addP').onsubmit = ev => { ev.preventDefault(); const n = $('pName').value; api('addPlayer', S.session, n).then(l => { showPlayers(l); toast(n.trim() + ' added \u2014 copy their link to send it'); }).catch(e => toast(e.message, true)); };
+    $('addP').onsubmit = ev => { ev.preventDefault(); const n = $('pName').value; api('addPlayer', S.session, n).then(l => { S.reload = true; showPlayers(l); toast(n.trim() + ' added \u2014 copy their link to send it'); }).catch(e => toast(e.message, true)); };
     $('links').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(byId(b.dataset.copy).url, 'Link copied for ' + byId(b.dataset.copy).name));
     $('links').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const p = byId(b.dataset.reset); if (confirm('Give ' + p.name + ' a new link? Their current link stops working straight away.')) api('resetPlayerLink', S.session, p.id).then(l => { showPlayers(l); const np = l.find(x => x.id === p.id); copy(np.url, 'New link copied for ' + p.name); }); });
-    $('links').querySelectorAll('[data-off]').forEach(b => b.onclick = () => { const p = byId(b.dataset.off); if (confirm('Switch off ' + p.name + '? They leave the dashboard and their link stops working. Their history is kept.')) api('updatePlayer', S.session, p.id, {active: false}).then(l => { showPlayers(l); toast(p.name + ' switched off'); }); });
-    $('links').querySelectorAll('[data-on]').forEach(b => b.onclick = () => { const p = byId(b.dataset.on); api('updatePlayer', S.session, p.id, {active: true}).then(l => { showPlayers(l); toast(p.name + ' switched on'); }); });
+    $('links').querySelectorAll('[data-off]').forEach(b => b.onclick = () => { const p = byId(b.dataset.off); if (confirm('Switch off ' + p.name + '? They leave the dashboard and their link stops working. Their history is kept.')) api('updatePlayer', S.session, p.id, {active: false}).then(l => { showPlayers(l); toast(p.name + ' switched off'); S.reload = true; }); });
+    $('links').querySelectorAll('[data-on]').forEach(b => b.onclick = () => { const p = byId(b.dataset.on); api('updatePlayer', S.session, p.id, {active: true}).then(l => { showPlayers(l); toast(p.name + ' switched on'); S.reload = true; }); });
     $('copyAll').onclick = () => copy(act.map(p => p.name + '\t' + p.url).join('\n'), 'All links copied');
+    const picked = () => [...$('links').querySelectorAll('.pick:checked')].map(c => c.dataset.pick);
+    const syncPicks = () => { const n = picked().length; $('picks').hidden = !n; $('pickN').textContent = n + ' selected'; };
+    $('links').querySelectorAll('.pick').forEach(c => c.onchange = syncPicks);
+    $('pickNone').onclick = () => { $('links').querySelectorAll('.pick:checked').forEach(c => c.checked = false); syncPicks(); };
+    $('pickOff').onclick = () => {
+      const ids = picked(); if (!ids.length) return;
+      if (!confirm('Switch off ' + ids.length + ' player' + (ids.length === 1 ? '' : 's') + '? They leave the dashboard and their links stop working. Their history is kept, and you can switch them on again.')) return;
+      $('pickOff').disabled = true;
+      api('setPlayersActive', S.session, ids, false).then(r => { showPlayers(r.players); toast(r.changed + ' player' + (r.changed === 1 ? '' : 's') + ' switched off'); S.reload = true; }).catch(e => { $('pickOff').disabled = false; toast(e.message, true); });
+    };
     const clean = t => { const seen = {}, out = []; t.split(/\r?\n/).forEach(l => { const n = (l.split('\t').filter(x => /[a-z]/i.test(x))[0] || '').replace(/^[\s\d.)#*\-\u2022]+/, '').replace(/\s+/g, ' ').trim().slice(0, 60); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; out.push(n); } }); return out; };
     const have = {}; ps.forEach(p => have[p.name.toLowerCase()] = 1);
     $('bulk').ontoggle = () => S.bulkOpen = $('bulk').open;
@@ -770,7 +785,7 @@ function openSettings(){
       const ns = clean($('bulkTxt').value), fresh = ns.filter(n => !have[n.toLowerCase()]);
       if (!confirm('Add ' + fresh.length + ' player' + (fresh.length === 1 ? '' : 's') + ' to the squad?\n\n' + fresh.join('\n'))) return;
       $('bulkGo').disabled = true; $('bulkGo').innerHTML = '<span class="spinner" style="width:14px;height:14px;border-color:rgba(255,255,255,.3);border-top-color:#fff"></span>';
-      api('addPlayers', S.session, ns).then(r => { S.bulkOpen = false; S.lastImport = r.added; showPlayers(r.players); toast(r.added.length + ' added' + (r.skipped.length ? ', ' + r.skipped.length + ' already in the squad' : '')); })
+      api('addPlayers', S.session, ns).then(r => { S.bulkOpen = false; S.reload = true; S.lastImport = r.added; showPlayers(r.players); toast(r.added.length + ' added' + (r.skipped.length ? ', ' + r.skipped.length + ' already in the squad' : '')); })
         .catch(e => { toast(e.message, true); $('bulkGo').disabled = false; $('bulkGo').textContent = 'Add players'; });
     };
     if ($('copyNew')) $('copyNew').onclick = () => { const set = {}; S.lastImport.forEach(n => set[n.toLowerCase()] = 1); copy(ps.filter(p => p.active && set[p.name.toLowerCase()]).map(p => p.name + '\t' + p.url).join('\n'), 'Links copied for the new players'); };
