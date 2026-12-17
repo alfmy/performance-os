@@ -21,3 +21,19 @@ Not in yet = window still open · Missed = closed without an answer · · = RPE 
 
 **Work happens on `develop/<topic>` branches.**
 Why: pushing `main` publishes the app (GitHub Pages). A branch can be backed up without going live; it is merged with `--no-ff` only on Alf's approval.
+
+## 2026-12-17 · v0.6.9 · Z-scores (Alf's method)
+
+**Each player is compared with their own rolling 28 days before today**, shown once they have 7 earlier check-ins
+("Building baseline 4/7" until then). z = (today − their mean) ÷ their SD (sample SD).
+**Review at 1.5 SD worse than usual, Act now at 2 SD** (RPE: 1.5 / 2 SD *harder* than usual).
+Considered: 14/21-day or whole-season baselines; 10 or 14 check-ins minimum; −1/−2 bands; z without flags.
+
+**Items:** sleep quality, sleep hours, fatigue and RPE. Stress and pain stay Yes/No.
+**Wellness z** = the sum of the sleep, hours and fatigue z-scores, divided by how much that sum varies for the player
+over the same 28 days, so it reads on the same scale as the items.
+**No SD (the same answer every day): no z-score** rather than dividing by zero or inventing a minimum SD.
+The fixed rules (sleep or fatigue 1–2/5, under 6 hours) still apply; the stronger of the two sets the band.
+Note: on 1–5 scales a very consistent player can flag on a one-point change. That is what the method says; watch it in use.
+
+**No advice on screen.** Flags state facts ("Fatigue 2/5 · z −1.3 (usual 3)"); the staff decide what to do.

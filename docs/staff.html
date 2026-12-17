@@ -214,6 +214,11 @@ td.name{font-weight:620}
 .kgo:hover{color:var(--brand)}
 .kgo:hover small{color:inherit;opacity:.7}
 .v.none{color:var(--faint);font-weight:500}
+.v.z{font-weight:600}
+.v.zrev{color:var(--warn-ink)}
+.v.zact{background:var(--warn-wash);color:var(--warn-ink)}
+.zrow{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
+.zrow .s-l{flex:1 0 100%;font-size:12.5px;color:var(--muted);font-weight:600}
 .flagtxt{font-size:13px;color:var(--muted);max-width:280px}
 .trends{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
 .chart{padding:16px}
@@ -297,7 +302,7 @@ body:has(.drawer.on){overflow:hidden}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.6.8"};</script>
+<script>const BOOT = {"version":"0.6.9"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -315,7 +320,7 @@ const SEV = {3:'crit',2:'warn',1:'info'};
 const SEV_ICON = {3:ICON.alert,2:ICON.alert,1:ICON.dot};
 
 let S = { tab: (() => { try { return localStorage.getItem('pos_tab') || 'today'; } catch(e) { return 'today'; } })(), session: null, user: null, date: null, data: null, filter: 'all', sort: {k:'priority', dir:-1}, q: '', range: 7, profile: null, profileRange: 7 };
-try { S.session = localStorage.getItem('pos_session'); } catch (e) {}
+try { S.session = localStorage.getItem('pos_session'); S.zview = !!localStorage.getItem('pos_zview'); } catch (e) {}
 
 function saveSession(s){ S.session = s; try { s ? localStorage.setItem('pos_session', s) : localStorage.removeItem('pos_session'); } catch(e){} }
 
@@ -405,9 +410,9 @@ function render(){
     + tabs(d)
     + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
     + kpis(d)
-    + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today suggest action: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
+    + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
-    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
+    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
     + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
@@ -510,7 +515,7 @@ function kpis(d){
     'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.', s.avgRpe != null || s.avgRpe7 != null ? 'trends' : '');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
     s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
-    'Players with flags that suggest action today. See the list below.', s.attention ? 'attention' : '');
+    'Players whose answers today stand out. See the list below.', s.attention ? 'attention' : '');
   return '<div class="kpis">' + k1 + k2 + k3 + k4 + '</div>';
 }
 function card(label, val, sub, help, go){
@@ -519,9 +524,17 @@ function card(label, val, sub, help, go){
     + '<div class="k-sub">' + sub + '</div></div>';
 }
 
+/* Z-scores: how today compares with the player's own last 28 days. Lower = worse (RPE: higher = harder). */
+const fmtZ = z => { const r = Math.round(z * 10) / 10; return (r > 0 ? '+' : r < 0 ? '\u2212' : '') + Math.abs(r).toFixed(1); };
+const zBand = (z, up) => z == null ? '' : (up ? z >= 2 : z <= -2) ? 'zact' : (up ? z >= 1.5 : z <= -1.5) ? 'zrev' : '';
+function zCell(z, info, up){
+  if (z == null) return '<span class="v none" data-tip="' + esc(info.n < info.min ? 'Building baseline: ' + info.n + ' of ' + info.min + ' check-ins' : 'No z-score: the same answer every day so far') + '">' + (info.n < info.min ? info.n + '/' + info.min : '\u00b7') + '</span>';
+  const b = zBand(z, up);
+  return '<span class="v z ' + b + '" data-tip="' + (b === 'zact' ? 'Act now: ' : b === 'zrev' ? 'Review: ' : '') + 'z ' + fmtZ(z) + ' vs their own last 28 days">' + (b ? (up ? '\u25b2 ' : '\u25bc ') : '') + fmtZ(z) + '</span>';
+}
 function flagChips(flags, max){
   if (!flags.length) return '';
-  return flags.slice(0, max || 9).map(f => '<span class="chip ' + SEV[f.sev] + '" data-tip="' + esc(f.detail + (f.action ? ' \u2014 ' + f.action : '')) + '">' + SEV_ICON[f.sev] + esc(f.label) + '</span>').join(' ');
+  return flags.slice(0, max || 9).map(f => '<span class="chip tip-left ' + SEV[f.sev] + '" data-tip="' + esc(f.detail) + '">' + SEV_ICON[f.sev] + esc(f.label) + '</span>').join(' ');
 }
 
 // Red is kept for one thing only: a player who said they can't train (it changes today's session).
@@ -547,8 +560,9 @@ function attention(d){
     const top = r.flags[0];
     return '<button type="button" class="card" data-player="' + esc(r.id) + '">'
       + '<div class="who"><span>' + esc(r.name) + '</span>' + sevTag(top.sev, r.flags.some(f => f.code === 'unable') ? 'unable' : top.code) + '</div>'
-      + '<div class="act"><b>' + esc(top.action) + '.</b> ' + esc(top.detail) + '</div>'
-      + '<div class="why">' + esc(r.flags.map(f => f.label).join(' \u00b7 ')) + '</div>'
+      // Facts only, no advice: the staff decide what to do.
+      + '<div class="act"><b>' + esc(top.label) + '.</b> ' + esc(top.detail) + '</div>'
+      + (r.flags.length > 1 ? '<div class="why">Also: ' + esc(r.flags.slice(1).map(f => f.label).join(' \u00b7 ')) + '</div>' : '')
       + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '')
       + '</button>';
   }).join('') + '</div>';
@@ -567,6 +581,7 @@ function filters(d){
 const COLS = [
   {k:'name', l:'Player'},
   {k:'priority', l:'Status'},
+  {k:'wz', l:'Wellness z', t:'Sleep quality, hours and fatigue together, against this player\u2019s own last 28 days. 0 = their usual; \u22121.5 = review; \u22122 = act now. Shown after 7 check-ins.'},
   {k:'sleep', l:'Sleep', t:'Sleep quality, 1 (insomnia) to 5 (very restful)'},
   {k:'hours', l:'Hours', t:'Hours slept'},
   {k:'fatigue', l:'Fatigue', t:'1 = very fatigued, 5 = not fatigued at all'},
@@ -585,6 +600,7 @@ function sortVal(r, k){
     case 'ready': return w.ready === 'No' ? 1 : w.ready === 'Yes' ? 0 : -1;
     case 'rpe': return r.rpe == null ? -1 : r.rpe;
     case 'flags': return r.flags.length;
+    case 'wz': return r.z.total == null ? 99 : -r.z.total;
   }
 }
 function renderTable(){
@@ -603,7 +619,8 @@ function renderTable(){
     return true;
   });
   const {k, dir} = S.sort;
-  rows.sort((a, b) => { const x = sortVal(a, k), y = sortVal(b, k); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.name.localeCompare(b.name); });
+  const sv = (r, k) => S.zview && ['sleep', 'hours', 'fatigue', 'rpe'].includes(k) ? (r.z[k] == null ? (k === 'rpe' ? -99 : 99) * -dir : r.z[k]) : sortVal(r, k);
+  rows.sort((a, b) => { const x = sv(a, k), y = sv(b, k); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.name.localeCompare(b.name); });
   const head = '<thead><tr>' + COLS.map(c => '<th ' + (k === c.k ? 'aria-sort="' + (dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-sort="' + c.k + '">' + c.l + (k === c.k ? (dir > 0 ? ' \u2191' : ' \u2193') : '') + '</button>' + (c.t ? tip(c.t) : '') + '</th>').join('') + '</tr></thead>';
   const body = rows.map(r => {
     const w = r.w;
@@ -616,22 +633,25 @@ function renderTable(){
       : !d.rpeExpected ? '<span class="v none" data-tip="RPE not collected ' + (d.isToday && d.day.type === 'training' ? 'yet' : 'this day') + '">\u00b7</span>'
       : d.day.rpe === 'open' ? '<span class="v none" data-tip="RPE is open">Not in yet</span>'
       : '<span class="v none miss" data-tip="RPE closed without an answer">Missed</span>';
-    const scale = (v, usual) => v == null ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v <= 2 ? 'bad' : (usual != null && usual - v >= 1.5) ? 'low' : '') + '" ' + (usual != null ? 'data-tip="Usual ' + usual + '"' : '') + '>' + (v <= 2 ? '\u25bc ' : '') + v + '</span>';
+    const zz = r.z, zi = { n: zz.n, min: zz.min }, zr = { n: zz.nr, min: zz.min };
+    const wz = !w ? '<span class="v none">\u2013</span>' : zCell(zz.total, zi);
+    const scale = (v, usual) => v == null ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v <= 2 ? 'bad' : (usual != null && usual - v >= 1.5) ? 'low' : '') + '" ' + (usual != null ? 'data-tip="Their usual ' + usual + '"' : '') + '>' + (v <= 2 ? '\u25bc ' : '') + v + '</span>';
     const yn = (v, badWhen, cls) => !w ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v === badWhen ? cls : 'plain') + '">' + esc(v) + '</span>';
     const pain = !w ? '<span class="v none">\u2013</span>' : w.pain === 'Yes' ? '<span class="v low" data-tip="' + esc([w.loc1, w.loc2].filter(Boolean).join(', ')) + '">Yes \u00b7 ' + esc(w.loc1.length > 16 ? w.loc1.slice(0, 15) + '\u2026' : w.loc1) + '</span>' : '<span class="v plain">No</span>';
     return '<tr data-player="' + esc(r.id) + '" tabindex="0">'
       + '<td class="name">' + esc(r.name) + '<span class="statusm" style="display:none"></span></td>'
       + '<td class="statuscell">' + st + '</td>'
-      + '<td data-l="Sleep">' + scale(w && w.sleep, r.usual.sleep) + '</td>'
-      + '<td data-l="Hours">' + (w ? '<span class="v ' + (w.hours < 6 ? 'low' : '') + '">' + w.hours + '</span>' : '<span class="v none">\u2013</span>') + '</td>'
-      + '<td data-l="Fatigue">' + scale(w && w.fatigue, r.usual.fatigue) + '</td>'
+      + '<td data-l="Wellness z">' + wz + '</td>'
+      + '<td data-l="Sleep">' + (S.zview && w ? zCell(zz.sleep, zi) : scale(w && w.sleep, r.usual.sleep)) + '</td>'
+      + '<td data-l="Hours">' + (S.zview && w ? zCell(zz.hours, zi) : w ? '<span class="v ' + (w.hours < 6 ? 'low' : '') + '">' + w.hours + '</span>' : '<span class="v none">\u2013</span>') + '</td>'
+      + '<td data-l="Fatigue">' + (S.zview && w ? zCell(zz.fatigue, zi) : scale(w && w.fatigue, r.usual.fatigue)) + '</td>'
       + '<td data-l="Stress">' + yn(w && w.stress, 'Yes', 'plain') + '</td>'
       + '<td data-l="Pain">' + pain + '</td>'
       + '<td data-l="Train?">' + yn(w && w.ready, 'No', 'stop') + '</td>'
-      + '<td data-l="RPE">' + rpeCell + '</td>'
+      + '<td data-l="RPE">' + (S.zview && r.rpe != null ? zCell(zz.rpe, zr, true) : rpeCell) + '</td>'
       + '</tr>';
   }).join('');
-  $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="9" class="muted" style="padding:24px;text-align:center;cursor:default">' + (S.q || S.filter !== 'all' ? 'No players match' + (S.filter !== 'all' ? ' this filter' : '') + '. <button type="button" class="link" id="clearF">Show all players</button>' : 'No active players yet. Add your squad under <button type="button" class="link" id="goSettings">Settings \u2192 Manage players</button>.') + '</td></tr>') + '</tbody></table>';
+  $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="10" class="muted" style="padding:24px;text-align:center;cursor:default">' + (S.q || S.filter !== 'all' ? 'No players match' + (S.filter !== 'all' ? ' this filter' : '') + '. <button type="button" class="link" id="clearF">Show all players</button>' : 'No active players yet. Add your squad under <button type="button" class="link" id="goSettings">Settings \u2192 Manage players</button>.') + '</td></tr>') + '</tbody></table>';
   fitTable();
   if ($('clearF')) $('clearF').onclick = () => { S.q = ''; S.filter = 'all'; $('q').value = ''; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.filter === 'all'))); renderTable(); };
   if ($('goSettings')) $('goSettings').onclick = () => $('settingsBtn').click();
@@ -764,7 +784,7 @@ function renderProfile(){
   const ser = p.series.slice(-n);
   const pts = f => ser.map(x => ({ x: shortDay(x.date), long: fmtDay(x.date, {weekday:'short', day:'numeric', month:'long'}), y: f(x), note: x.type === 'rest' ? 'Rest day' : (!x.w && f(x) == null ? 'No check-in' : '') }));
   const today = last.w || last.rpe != null
-    ? (last.flags.length ? '<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">' + flagChips(last.flags) + '</div><p style="margin-top:10px"><b>' + esc(last.flags[0].action) + '.</b> <span class="muted">' + esc(last.flags[0].detail) + '</span></p>' : '<span class="chip good">' + ICON.check + 'No flags</span>')
+    ? (last.flags.length ? '<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">' + flagChips(last.flags) + '</div><p style="margin-top:10px" class="muted">' + esc(last.flags.map(f => f.detail).join(' \u00b7 ')) + '</p>' : '<span class="chip good">' + ICON.check + 'No flags</span>')
     : '<span class="chip neutral">' + ICON.minus + (last.type === 'rest' ? 'Rest day' : 'No check-in') + '</span>';
   const entries = ser.slice().reverse().filter(x => x.w || x.rpe != null).map(x => {
     const w = x.w;
@@ -773,8 +793,14 @@ function renderProfile(){
       + (x.rpe != null ? '<span>RPE <b>' + x.rpe + '</b></span>' : '') + '</div>'
       + (w && w.notes ? '<div class="note">\u201c' + esc(w.notes) + '\u201d</div>' : '') + '</div></div>';
   }).join('');
+  const lz = last.z, zi = { n: lz.n, min: lz.min };
+  const zRow = !last.w ? '' : '<div class="zrow"><span class="s-l">Compared with their own last 28 days</span>'
+    + (lz.n < lz.min ? '<span class="muted">Building baseline: ' + lz.n + ' of ' + lz.min + ' check-ins</span>'
+      : [['Wellness', lz.total], ['Sleep', lz.sleep], ['Hours', lz.hours], ['Fatigue', lz.fatigue]].map(([l, z]) => '<span>' + l + ' ' + zCell(z, zi) + '</span>').join('')
+        + (last.rpe != null && lz.rpe != null ? '<span>RPE ' + zCell(lz.rpe, { n: lz.nr, min: lz.min }, true) + '</span>' : ''))
+    + '</div>';
   $('drBody').innerHTML =
-    '<div class="card" style="padding:16px"><h3 style="margin-bottom:10px">' + esc(fmtDay(p.endDate)) + '</h3>' + today + '</div>'
+    '<div class="card" style="padding:16px"><h3 style="margin-bottom:10px">' + esc(fmtDay(p.endDate)) + '</h3>' + today + zRow + '</div>'
     + '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Trends</h2><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(k => '<button type="button" data-prange="' + k + '" aria-pressed="' + (n === k) + '">' + k + ' days</button>').join('') + '</div></div>'
     + '<div class="stats">'
       + stat('Sleep quality', c.sleep, ' /5', delta(c.sleep, pv.sleep, 'up'))
@@ -785,6 +811,7 @@ function renderProfile(){
       + stat('Pain days', c.painDays, '', c.stressDays + ' stress \u00b7 ' + c.unableDays + ' unable to train')
     + '</div>'
     + '<div class="trends" style="grid-template-columns:1fr 1fr">'
+      + '<div class="card chart" style="grid-column:1/-1"><h3>Wellness z ' + tip('Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2]}) + '</div>'
       + '<div class="card chart"><h3>Sleep quality</h3>' + lineChart(pts(x => x.w && x.w.sleep), {label:'Sleep quality', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Fatigue</h3>' + lineChart(pts(x => x.w && x.w.fatigue), {label:'Fatigue', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Sleep hours</h3>' + lineChart(pts(x => x.w && x.w.hours), {label:'Sleep hours', min:0, max:12, ticks:[0,6,12]}) + '</div>'
@@ -986,6 +1013,7 @@ function bindDash(){
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
   app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); });
   $('q').oninput = e => { S.q = e.target.value; renderTable(); };
+  app.querySelectorAll('[data-zview]').forEach(b => b.onclick = () => { S.zview = b.dataset.zview === '1'; try { localStorage.setItem('pos_zview', S.zview ? '1' : ''); } catch(e){} app.querySelectorAll('[data-zview]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
   $('tbl').onclick = e => {
     const s = e.target.closest('[data-sort]');
     if (s) { const k = s.dataset.sort; S.sort = S.sort.k === k ? {k, dir: -S.sort.dir} : {k, dir: k === 'name' ? 1 : -1}; renderTable(); return; }
