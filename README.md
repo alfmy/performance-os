@@ -7,7 +7,9 @@ Google Apps Script web app; Google Sheets is the database.
 |---|---|
 | Script ID | `1luZ-eaQO95JfrjHyLXlRMdTv4qgK19xV-XuSOTo2e3lka0dj3uHCgdkC` |
 | Database | Sheet `1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0` |
-| Live deployment (URL never changes) | `AKfycbzRrwHvgvnWdDcBk1AvDSllx6j66b0-2UP1fwK052EYIWoFyFLsWKMZgg197n1JOazR` |
+| Standalone app (players + staff) | https://alfmy.github.io/performance-os/ (built into `docs/`, GitHub Pages) |
+| App API deployment (used by the standalone app) | `AKfycbwAIGWk1ZFJKsgtgdMsfFjHeW90GUjSiCEbxTA46NJQjEUvdQA5WeSBHG64q_AMmXa0` |
+| Original deployment (old player links, URL never changes) | `AKfycbzRrwHvgvnWdDcBk1AvDSllx6j66b0-2UP1fwK052EYIWoFyFLsWKMZgg197n1JOazR` |
 | Test deployment (@HEAD, owner only) | `AKfycbx6ZMa9UXUYQUxzDNDitWmXfIM2ZKvnrFtwxo34TqA` |
 
 ## How it works
@@ -43,7 +45,9 @@ node --test test/api.test.js          # server tests against an in-memory databa
 NODE_PATH=$(npm root -g) node test/ui.js /tmp/shots   # browser run + screenshots
 clasp push                            # updates @HEAD only — players are unaffected
 clasp create-version "v0.5.0"
-clasp update-deployment AKfycbzRrwHv… -V <version> -d "v0.5.0"   # same URL, new code
+clasp update-deployment AKfycbwAIGWk… -V <version>   # app API
+clasp update-deployment AKfycbzRrwHv… -V <version>   # old links
+node tools/build-web.js https://script.google.com/macros/s/AKfycbwAIGWk…/exec && git push   # publishes the app
 ```
 
 **Rollback:** point the live deployment back at the previous version number
