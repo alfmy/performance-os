@@ -9,6 +9,7 @@ const API = process.argv[2];
 const OUT = process.argv[3] || path.join(ROOT, 'docs');
 if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(API || '')) { console.error('Usage: build-web.js <exec url>'); process.exit(1); }
 const version = (fs.readFileSync(path.join(SRC, 'Db.js'), 'utf8').match(/APP_VERSION = '([^']+)'/) || [])[1];
+const BRAND = require('./brand');
 const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -32,18 +33,19 @@ window.google = { script: { run: (function mk(ok, fail) {
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 `;
 
-function head(title, short) {
+function head(title, short, mf) {
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
-<meta name="theme-color" content="#f5f5f7">
+<meta name="theme-color" content="${BRAND.primary}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${short}">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="referrer" content="no-referrer">
-<link rel="manifest" href="${short === 'Check-in' ? 'manifest.webmanifest' : 'staff.webmanifest'}">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="${mf}">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>${SHIM}</script>`;
 }
@@ -57,18 +59,18 @@ const PLAYER_BOOT = `(function(){
 })()`;
 let player = read('Player.html')
   .replace(/<base target="_top">/, '')
-  .replace("<?!= include_('Styles') ?>", read('Styles.html'))
+  .replace("<?!= include_('Styles') ?>", read('Styles.html')).replace("<?!= include_('Brand') ?>", read('Brand.html'))
   .replace('<?!= boot ?>', PLAYER_BOOT)
-  .replace('<head>', '<head>\n' + head('Daily check-in', 'Check-in'))
+  .replace('<head>', '<head>\n' + head(BRAND.short + ' check-in', BRAND.short + ' Check-in', 'manifest.webmanifest'))
   .replace('This link isn\\u2019t working', 'Open your personal link')
   .replace('Ask your staff for your personal check-in link.', 'Tap the check-in link your staff sent you. After that, this page remembers you.');
 // ---- Staff page
 let staff = read('Staff.html')
   .replace(/<base target="_top">/, '')
-  .replace("<?!= include_('Styles') ?>", read('Styles.html'))
+  .replace("<?!= include_('Styles') ?>", read('Styles.html')).replace("<?!= include_('Brand') ?>", read('Brand.html'))
   .replace("<?!= include_('StaffApp') ?>", read('StaffApp.html'))
   .replace('<?!= boot ?>', JSON.stringify({ version }))
-  .replace('<head>', '<head>\n' + head('Performance OS', 'Performance OS'));
+  .replace('<head>', '<head>\n' + head(BRAND.club + ' ' + BRAND.app, BRAND.short + ' ' + BRAND.app, 'staff.webmanifest'));
 for (const [n, h] of [['index.html', player], ['staff.html', staff]]) {
   if (/<\?/.test(h)) throw Error(n + ': unprocessed template tag');
   fs.writeFileSync(path.join(OUT, n), h);
@@ -76,16 +78,16 @@ for (const [n, h] of [['index.html', player], ['staff.html', staff]]) {
 
 const manifest = (name, short, start) => JSON.stringify({
   name, short_name: short, start_url: start, scope: './', display: 'standalone',
-  background_color: '#f5f5f7', theme_color: '#f5f5f7',
+  background_color: BRAND.primary, theme_color: BRAND.primary,
   icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
 }, null, 2);
 // Player start_url omitted on purpose: browsers then use the URL the player installed from (with ?p=).
-fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), manifest('Performance OS check-in', 'Check-in', undefined));
-fs.writeFileSync(path.join(OUT, 'staff.webmanifest'), manifest('Performance OS', 'Performance OS', 'staff.html'));
+fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), manifest(BRAND.club + ' check-in', BRAND.short + ' Check-in', undefined));
+fs.writeFileSync(path.join(OUT, 'staff.webmanifest'), manifest(BRAND.club + ' ' + BRAND.app, BRAND.short + ' ' + BRAND.app, 'staff.html'));
 
 fs.writeFileSync(path.join(OUT, 'sw.js'), `// Network first, so updates arrive immediately; cached copy only when offline.
 const CACHE = 'pos-${version}';
-const SHELL = ['./', 'index.html', 'staff.html', 'icon-192.png', 'apple-touch-icon.png'];
+const SHELL = ['./', 'index.html', 'staff.html', 'icon-192.png', 'apple-touch-icon.png', 'logo.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

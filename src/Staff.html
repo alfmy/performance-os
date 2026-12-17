@@ -3,13 +3,17 @@
 <head>
 <base target="_top">
 <?!= include_('Styles') ?>
+<?!= include_('Brand') ?>
 <style>
 body{min-height:100vh}
-.top{position:sticky;top:0;z-index:30;background:rgba(245,245,247,.85);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:30;background:var(--brand);color:#fff;box-shadow:inset 0 -4px 0 var(--accent);padding-bottom:4px}
+.top .btn.secondary{background:rgba(255,255,255,.16);color:#fff}
+.top .btn.secondary:hover{background:rgba(255,255,255,.26)}
 .top-in{max-width:1240px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .logo{font-weight:700;letter-spacing:-.02em;font-size:16px;margin-right:auto;display:flex;align-items:center;gap:8px}
-.logo i{width:22px;height:22px;border-radius:7px;background:var(--brand);display:inline-block}
-.datenav{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px}
+.logo .mark{width:28px;height:28px;box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+.logo small{font-weight:500;opacity:.8;font-size:14px}
+.datenav{display:flex;align-items:center;gap:4px;background:#fff;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:3px}
 .datenav button{border:0;background:transparent;border-radius:9px;padding:6px 10px;font-weight:600}
 .datenav button:hover:not(:disabled){background:var(--hover)}
 .datenav button:disabled{opacity:.3}
@@ -28,7 +32,7 @@ body{min-height:100vh}
 .kpi .k-val small{font-size:17px;color:var(--muted);font-weight:550}
 .kpi .k-sub{font-size:13px;color:var(--muted);margin-top:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .meter{height:6px;border-radius:3px;background:var(--hover);overflow:hidden}
-.meter i{display:block;height:100%;border-radius:3px;background:var(--brand2)}
+.meter i{display:block;height:100%;border-radius:3px;background:var(--data)}
 .link{background:none;border:0;color:var(--brand2);font-weight:600;padding:0}
 .link:hover{text-decoration:underline}
 .sec{margin-bottom:26px}
@@ -39,7 +43,7 @@ body{min-height:100vh}
 .att .who{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:16px}
 .att .chips{display:flex;flex-wrap:wrap;gap:6px}
 .att .act{font-size:13.5px;color:var(--text);display:flex;gap:6px;align-items:flex-start}
-.att .act b{color:var(--brand2)}
+.att .act b{color:var(--text)}
 .empty{padding:22px;display:flex;align-items:center;gap:12px;color:var(--muted)}
 .empty svg{width:22px;height:22px;color:var(--good-ink)}
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -102,6 +106,8 @@ td.name{font-weight:620}
 .list .li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:980px){.kpis,.trends{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:700px){
+  .top-in{padding:10px 14px;gap:8px 10px}.logo{font-size:15px}.logo small{display:none}.datenav{order:3;width:100%;justify-content:space-between}.datenav input{flex:1;text-align:center}
+  .controls,.ctl{width:100%}.ctl{flex-wrap:wrap}
   .wrap{padding:16px 14px 80px}
   h1{font-size:24px}
   .kpi{min-height:0;padding:14px}.kpi .k-val{font-size:28px}
