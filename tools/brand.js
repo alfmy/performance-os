@@ -50,7 +50,7 @@ body{background-color:var(--bg);background-image:radial-gradient(1200px 420px at
 .card{box-shadow:0 0 0 1px rgba(60,20,20,.04),0 1px 2px rgba(60,20,20,.05),0 8px 24px -6px rgba(60,20,20,.08)}
 /* the club band: red with light, the logo's chevrons and grain */
 .club-band{position:relative;isolation:isolate;color:#fff;background:radial-gradient(70% 160% at 88% -30%,rgba(255,90,90,.38),transparent 60%),radial-gradient(60% 140% at 0% 130%,rgba(70,0,8,.45),transparent 65%),var(--brand)}
-.club-band::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--chev) 0 0/60px 36px;opacity:.09;-webkit-mask:linear-gradient(100deg,transparent 25%,#000 85%);mask:linear-gradient(100deg,transparent 25%,#000 85%)}
+.club-band::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--chev) 0 0/60px 36px;opacity:.06;-webkit-mask:linear-gradient(100deg,transparent 25%,#000 85%);mask:linear-gradient(100deg,transparent 25%,#000 85%)}
 .club-band::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--grain-mix) 0 0/220px;mix-blend-mode:overlay;opacity:.32}
 /* the club crest */
 .mark{display:inline-block;flex:none;height:28px;width:auto;aspect-ratio:${mw}/${mh};background:url("data:image/png;base64,${mark}") center/contain no-repeat;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.22))}

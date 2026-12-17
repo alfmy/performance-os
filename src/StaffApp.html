@@ -14,7 +14,7 @@ const ICON = {
 const SEV = {3:'crit',2:'warn',1:'info'};
 const SEV_ICON = {3:ICON.alert,2:ICON.alert,1:ICON.dot};
 
-let S = { session: null, user: null, date: null, data: null, filter: 'all', sort: {k:'priority', dir:-1}, q: '', range: 7, profile: null, profileRange: 7 };
+let S = { tab: (() => { try { return localStorage.getItem('pos_tab') || 'today'; } catch(e) { return 'today'; } })(), session: null, user: null, date: null, data: null, filter: 'all', sort: {k:'priority', dir:-1}, q: '', range: 7, profile: null, profileRange: 7 };
 try { S.session = localStorage.getItem('pos_session'); } catch (e) {}
 
 function saveSession(s){ S.session = s; try { s ? localStorage.setItem('pos_session', s) : localStorage.removeItem('pos_session'); } catch(e){} }
@@ -87,7 +87,7 @@ function render(){
   const dayLabel = d.isToday ? 'Today' : fmtDay(d.date, {weekday:'long'});
   app.innerHTML =
     '<header class="top club-band"><div class="top-in">'
-    + '<div class="logo"><i class="mark"></i>' + esc(BRAND.club) + ' <small>' + esc(BRAND.app) + '</small></div>'
+    + '<div class="logo"><i class="mark"></i>' + esc(BRAND.club) + '</div>'
     + '<div class="datenav" role="group" aria-label="Date">'
       + '<button type="button" id="prev" aria-label="Previous day" data-tip="Previous day">\u2039</button>'
       + '<input type="date" id="dpick" value="' + d.date + '" max="' + d.today + '" aria-label="Choose date">'
@@ -102,15 +102,43 @@ function render(){
     + '<div class="head"><div><h1>' + esc(dayLabel) + ' <span>' + esc(fmtDay(d.date, {day:'numeric', month:'long'})) + '</span></h1>'
     + '<p class="muted" style="margin-top:4px">' + summaryLine(d) + '</p></div>'
     + '<div class="controls">' + controls(d) + '</div></div>'
+    + tabs(d)
+    + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
     + kpis(d)
-    + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today suggest action: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section>'
-    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:16px 16px 4px"><h2>Squad</h2><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section>'
-    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section>'
+    + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today suggest action: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
+    + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
+    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:16px 16px 4px"><h2>Squad</h2><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
+    + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
+    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   bindDash();
   renderTable(); renderTrends();
+  const hd = app.querySelector('.top'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight + 'px');
 }
+
+/* Views: Today / Squad / Trends, like tabs with counters. Keys 1-3 switch, / searches the squad. */
+const TABS = [['today', 'Today', d => d.rows.filter(r => r.attention).length, 'Players needing attention'], ['squad', 'Squad', d => d.rows.length, 'Active players'], ['trends', 'Trends', null, '']];
+function tabs(d){
+  return '<nav class="tabs" role="tablist" aria-label="Views">' + TABS.map(([k, l, n, t], i) => {
+    const c = n ? n(d) : null;
+    return '<button type="button" role="tab" id="t-' + k + '" data-tab="' + k + '" aria-controls="p-' + k + '" aria-selected="' + (S.tab === k) + '" title="' + l + ' (' + (i + 1) + ')">' + l
+      + (c == null ? '' : ' <span class="ct' + (k === 'today' && c ? ' hot' : '') + '" title="' + esc(t) + '">' + c + '</span>') + '</button>';
+  }).join('') + '</nav>';
+}
+function setTab(k, opts){
+  if (!TABS.some(t => t[0] === k)) return;
+  S.tab = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
+  TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
+  if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
+}
+document.addEventListener('keydown', e => {
+  if (!S.data || e.metaKey || e.ctrlKey || e.altKey || $('drawer') || $('modal')) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  const i = '123'.indexOf(e.key);
+  if (i >= 0) { setTab(TABS[i][0]); e.preventDefault(); }
+  else if (e.key === '/') { setTab('squad'); const q = $('q'); if (q) { q.focus(); q.select(); } e.preventDefault(); }
+});
 
 function summaryLine(d){
   const s = d.summary;
@@ -179,15 +207,17 @@ function flagChips(flags, max){
   return flags.slice(0, max || 9).map(f => '<span class="chip ' + SEV[f.sev] + '" data-tip="' + esc(f.detail + (f.action ? ' \u2014 ' + f.action : '')) + '">' + SEV_ICON[f.sev] + esc(f.label) + '</span>').join(' ');
 }
 
+// Colour only where action is needed: red = act now, an amber dot = review, everything else plain.
+function sevTag(sev){ return sev === 3 ? '<span class="chip crit">' + ICON.alert + 'Act now</span>' : '<span class="st rev"><i></i>Review</span>'; }
 function attention(d){
   const list = d.rows.filter(r => r.attention).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   if (!list.length) return '<div class="card empty">' + ICON.check24 + '<span>' + (d.day.type === 'rest' ? 'Rest day. Nothing to review.' : 'No one needs attention right now.') + '</span></div>';
   return '<div class="att">' + list.map(r => {
     const top = r.flags[0];
     return '<button type="button" class="card" data-player="' + esc(r.id) + '">'
-      + '<div class="who"><span>' + esc(r.name) + '</span><span class="chip ' + SEV[top.sev] + '">' + (top.sev === 3 ? 'Act now' : 'Review') + '</span></div>'
-      + '<div class="chips">' + flagChips(r.flags) + '</div>'
-      + '<div class="act"><span>\u2192</span><span><b>' + esc(top.action) + '.</b> ' + esc(top.detail) + '</span></div>'
+      + '<div class="who"><span>' + esc(r.name) + '</span>' + sevTag(top.sev) + '</div>'
+      + '<div class="act"><b>' + esc(top.action) + '.</b> ' + esc(top.detail) + '</div>'
+      + '<div class="why">' + esc(r.flags.map(f => f.label).join(' \u00b7 ')) + '</div>'
       + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '')
       + '</button>';
   }).join('') + '</div>';
@@ -210,8 +240,7 @@ const COLS = [
   {k:'stress', l:'Stress'},
   {k:'pain', l:'Pain'},
   {k:'ready', l:'Train?', t:'Able to train today'},
-  {k:'rpe', l:'RPE', t:'Post-training RPE, 1\u201310'},
-  {k:'flags', l:'Flags'}
+  {k:'rpe', l:'RPE', t:'Post-training RPE, 1\u201310'}
 ];
 function sortVal(r, k){
   const w = r.w || {};
@@ -244,26 +273,25 @@ function renderTable(){
   const body = rows.map(r => {
     const w = r.w;
     const st = d.day.type === 'rest' ? '<span class="chip neutral">' + ICON.moon + 'Rest</span>'
-      : r.attention ? '<span class="chip ' + SEV[r.flags[0].sev] + '">' + ICON.alert + (r.flags[0].sev === 3 ? 'Act now' : 'Review') + '</span>'
-      : r.missingW ? '<span class="chip neutral">' + ICON.minus + 'Missing</span>'
-      : '<span class="chip good">' + ICON.check + 'OK</span>';
+      : r.attention ? sevTag(r.flags[0].sev)
+      : r.missingW ? '<span class="st none">Not in yet</span>'
+      : '<span class="st ok">OK</span>';
     const scale = (v, usual) => v == null ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v <= 2 ? 'bad' : (usual != null && usual - v >= 1.5) ? 'low' : '') + '" ' + (usual != null ? 'data-tip="Usual ' + usual + '"' : '') + '>' + (v <= 2 ? '\u25bc ' : '') + v + '</span>';
-    const yn = (v, badWhen, text) => !w ? '<span class="v none">\u2013</span>' : v === badWhen ? '<span class="v bad">' + esc(text || v) + '</span>' : '<span class="v" style="font-weight:500">' + esc(v) + '</span>';
-    const pain = !w ? '<span class="v none">\u2013</span>' : w.pain === 'Yes' ? '<span class="v bad" data-tip="' + esc([w.loc1, w.loc2].filter(Boolean).join(', ')) + '">Yes \u00b7 ' + esc(w.loc1.length > 16 ? w.loc1.slice(0, 15) + '\u2026' : w.loc1) + '</span>' : '<span class="v" style="font-weight:500">No</span>';
-    const flagTxt = r.flags.length ? esc(r.flags.map(f => f.label).join(', ')) : (r.missingW ? 'No check-in yet' : '');
+    const yn = (v, badWhen, cls) => !w ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v === badWhen ? cls : 'plain') + '">' + esc(v) + '</span>';
+    const pain = !w ? '<span class="v none">\u2013</span>' : w.pain === 'Yes' ? '<span class="v low" data-tip="' + esc([w.loc1, w.loc2].filter(Boolean).join(', ')) + '">Yes \u00b7 ' + esc(w.loc1.length > 16 ? w.loc1.slice(0, 15) + '\u2026' : w.loc1) + '</span>' : '<span class="v plain">No</span>';
     return '<tr data-player="' + esc(r.id) + '" tabindex="0">'
       + '<td class="name">' + esc(r.name) + '<span class="statusm" style="display:none"></span></td>'
       + '<td class="statuscell">' + st + '</td>'
       + '<td data-l="Sleep">' + scale(w && w.sleep, r.usual.sleep) + '</td>'
       + '<td data-l="Hours">' + (w ? '<span class="v ' + (w.hours < 6 ? 'low' : '') + '">' + w.hours + '</span>' : '<span class="v none">\u2013</span>') + '</td>'
       + '<td data-l="Fatigue">' + scale(w && w.fatigue, r.usual.fatigue) + '</td>'
-      + '<td data-l="Stress">' + yn(w && w.stress, 'Yes') + '</td>'
+      + '<td data-l="Stress">' + yn(w && w.stress, 'Yes', 'plain') + '</td>'
       + '<td data-l="Pain">' + pain + '</td>'
-      + '<td data-l="Train?">' + yn(w && w.ready, 'No') + '</td>'
+      + '<td data-l="Train?">' + yn(w && w.ready, 'No', 'stop') + '</td>'
       + '<td data-l="RPE">' + (r.rpe == null ? '<span class="v none">\u2013</span>' : '<span class="v">' + r.rpe + '</span>') + '</td>'
-      + '<td class="flagcell"><span class="flagtxt">' + flagTxt + '</span></td></tr>';
+      + '</tr>';
   }).join('');
-  $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="10" class="muted" style="padding:24px;text-align:center;cursor:default">No players match.</td></tr>') + '</tbody></table>';
+  $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="9" class="muted" style="padding:24px;text-align:center;cursor:default">No players match.</td></tr>') + '</tbody></table>';
   // On mobile show status beside the name
   if (matchMedia('(max-width:700px)').matches) $('tbl').querySelectorAll('tbody tr[data-player]').forEach(tr => { const sc = tr.querySelector('.statuscell'); tr.querySelector('.statusm').outerHTML = sc.innerHTML; });
 }
@@ -555,6 +583,8 @@ function bindDash(){
   $('dpick').onchange = e => e.target.value && load(e.target.value);
   ['today', 'today2'].forEach(id => { if ($(id)) $(id).onclick = () => load(d.today); });
   $('settingsBtn').onclick = openSettings;
+  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  app.querySelector('.tabs').onkeydown = e => { const i = TABS.findIndex(t => t[0] === S.tab), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -9; if (j > -9) { const k = TABS[(j + TABS.length) % TABS.length][0]; setTab(k, {keepScroll: true}); $('t-' + k).focus(); e.preventDefault(); } };
   $('planBtn').onclick = openPlan;
   app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-pressed') === 'true') return;
@@ -567,8 +597,8 @@ function bindDash(){
   });
   app.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
     const g = b.dataset.goto;
-    if (g === 'attention') { $('attSec').scrollIntoView({behavior:'smooth'}); return; }
-    S.filter = g; render(); $('squadSec').scrollIntoView({behavior:'smooth'});
+    if (g === 'attention') { setTab('today'); $('attSec').scrollIntoView({behavior:'smooth', block:'start'}); return; }
+    S.filter = g; S.tab = 'squad'; render(); setTab('squad');
   });
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
   app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); });

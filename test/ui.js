@@ -62,10 +62,18 @@ const SHIM = `window.google={script:{run:(function mk(ok,fail){return new Proxy(
   await p.waitForFunction(() => document.querySelector('[data-rpe="closed"]'), null, { timeout: 8000 });
   await p.waitForTimeout(300);
   await shot(p, '04-staff-dashboard');
+  await p.click('[data-tab="squad"]');
+  await shot(p, '04b-staff-squad-tab');
   await p.click('[data-filter="attention"]');
   await p.click('[data-sort="sleep"]');
   await p.waitForTimeout(100);
+  await p.keyboard.press('3');                       // keyboard shortcut: Trends
+  await p.waitForSelector('#p-trends:not([hidden])', { timeout: 3000 });
   await p.hover('svg[data-chart]');
+  await shot(p, '04c-staff-trends-tab');
+  await p.keyboard.press('/');                       // '/' jumps to the squad search
+  await p.waitForFunction(() => document.activeElement && document.activeElement.id === 'q' && !document.getElementById('p-squad').hidden, null, { timeout: 3000 });
+  await p.click('h1');
   await p.click('tbody tr[data-player]');
   await p.waitForSelector('#copyLink', { timeout: 8000 });
   await p.waitForTimeout(400);
