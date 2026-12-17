@@ -94,6 +94,7 @@ function render(){
       + '<button type="button" id="next" aria-label="Next day" ' + (d.isToday ? 'disabled' : '') + '>\u203a</button>'
       + (d.isToday ? '' : '<button type="button" id="today">Today</button>')
     + '</div>'
+    + '<button class="btn secondary sm" id="planBtn">Plan</button>'
     + '<button class="btn secondary sm" id="settingsBtn">Settings</button>'
     + '</div></header>'
     + '<div class="wrap">'
@@ -130,7 +131,9 @@ function controls(d){
     const btn = st === 'open' ? '<button class="btn sm" data-rpe="closed" ' + dis + '>Close RPE</button>'
       : st === 'closed' ? '<button class="btn secondary sm" data-rpe="open" ' + dis + '>Reopen</button>'
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
-    rpeCtl = '<div class="ctl"><span class="lab">RPE</span>' + pill + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically. Close it when you\u2019re done collecting.') + '</div>';
+    const nx = d.day.next;
+    const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
+    rpeCtl = '<div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</div>';
   }
   return '<div class="ctl"><span class="lab">Day</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
@@ -393,6 +396,73 @@ function copy(text, msg){
   function fallback(){ const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { prompt('Copy this link', text); } t.remove(); }
 }
 
+
+/* ================= Plan ================= */
+
+const WD = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+function planRow(key, label, sub, p, badge){
+  const rest = p.type === 'rest';
+  return '<div class="prow" data-key="' + esc(key) + '">'
+    + '<div class="pdate"><b>' + esc(label) + '</b>' + (sub ? '<span class="tiny muted">' + sub + '</span>' : '') + '</div>'
+    + '<div class="seg" role="group" aria-label="Day type"><button type="button" data-ptype="training" aria-pressed="' + !rest + '">Training</button><button type="button" data-ptype="rest" aria-pressed="' + rest + '">Rest</button></div>'
+    + '<input type="time" class="field ptime" data-pt="openAt" aria-label="' + esc(label) + ' RPE opens" value="' + esc(p.openAt || '') + '"' + (rest ? ' style="visibility:hidden"' : '') + '>'
+    + '<input type="time" class="field ptime" data-pt="closeAt" aria-label="' + esc(label) + ' RPE closes" value="' + esc(p.closeAt || '') + '"' + (rest ? ' style="visibility:hidden"' : '') + '>'
+    + '<div class="pbadge">' + (badge || '') + '</div></div>';
+}
+const PLAN_HEAD = '<div class="prow phead"><span>Date</span><span>Day</span><span>RPE opens ' + tip('Leave empty to release RPE by hand on the day.') + '</span><span>RPE closes ' + tip('Optional. Leave empty to close it by hand.') + '</span><span></span></div>';
+function readRow(row){
+  return { type: row.querySelector('[data-ptype][aria-pressed="true"]').dataset.ptype, openAt: row.querySelector('[data-pt="openAt"]').value, closeAt: row.querySelector('[data-pt="closeAt"]').value };
+}
+function openPlan(){
+  closeOverlay();
+  const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
+  const dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
+  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody"><div class="card" style="padding:30px;text-align:center"><span class="spinner"></span></div></div>';
+  document.body.append(scrim, dr);
+  requestAnimationFrame(() => dr.classList.add('on'));
+  scrim.onclick = () => { closeOverlay(); load(); }; $('drClose').onclick = () => { closeOverlay(); load(); };
+  api('getPlan', S.session, 28).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+}
+function renderPlan(pl){
+  const days = pl.days.map(d => {
+    const label = d.date === pl.today ? 'Today' : shortDay(d.date);
+    const status = d.date === pl.today && d.type === 'training' ? (d.rpe === 'open' ? 'RPE open now' : d.rpe === 'closed' ? 'RPE closed' : '') : '';
+    const custom = d.source === 'custom';
+    const sub = [status, custom ? 'Changed' : ''].filter(Boolean).join(' \u00b7 ');
+    const badge = custom ? '<button type="button" class="link small" data-reset="' + d.date + '" data-tip="Go back to the weekly default for this day" class="tip-right">Reset</button>' : '';
+    return planRow(d.date, label, sub, d, badge);
+  }).join('');
+  const week = pl.week.map((w, i) => planRow('w' + i, WD[i], '', w, '')).join('');
+  $('planBody').innerHTML =
+    '<p class="muted">Set training and rest days ahead, and when the RPE question opens and closes. Players\u2019 links switch automatically at those times. The Release and Close buttons on the dashboard still work on the day.</p>'
+    + '<details class="card" style="padding:12px 16px" id="weekBox"><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>'
+    + '<div class="card" style="padding:8px 16px"><h3 style="padding:10px 0 4px">Next 4 weeks <span class="muted small" style="font-weight:500">\u00b7 changes save instantly</span></h3><div id="planDays">' + PLAN_HEAD + days + '</div></div>';
+  // per-day: save on every change
+  $('planDays').querySelectorAll('.prow:not(.phead)').forEach(row => {
+    const save = () => {
+      const p = readRow(row);
+      row.style.opacity = .5;
+      api('savePlanDay', S.session, row.dataset.key, p).then(np => { renderPlan(np); toast('Saved ' + (row.dataset.key === np.today ? 'today' : shortDay(row.dataset.key))); })
+        .catch(e => { row.style.opacity = 1; toast(e.message, true); });
+    };
+    bindPlanRow(row, save);
+  });
+  $('planDays').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => api('savePlanDay', S.session, b.dataset.reset, null).then(np => { renderPlan(np); toast('Back to weekly default'); }));
+  $('planWeek').querySelectorAll('.prow:not(.phead)').forEach(row => bindPlanRow(row, null));
+  $('saveWeek').onclick = () => {
+    const week = [...$('planWeek').querySelectorAll('.prow:not(.phead)')].map(readRow);
+    api('saveWeekPlan', S.session, week).then(np => { renderPlan(np); $('weekBox').open = true; toast('Weekly default saved'); }).catch(e => $('weekErr').textContent = e.message);
+  };
+}
+function bindPlanRow(row, save){
+  row.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => {
+    row.querySelectorAll('[data-ptype]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    row.querySelectorAll('.ptime').forEach(i => i.style.visibility = b.dataset.ptype === 'rest' ? 'hidden' : '');
+    if (save) save();
+  });
+  row.querySelectorAll('.ptime').forEach(i => i.onchange = () => { if (save) save(); });
+}
+
 /* ================= Settings ================= */
 
 function openSettings(){
@@ -439,6 +509,7 @@ function bindDash(){
   $('dpick').onchange = e => e.target.value && load(e.target.value);
   ['today', 'today2'].forEach(id => { if ($(id)) $(id).onclick = () => load(d.today); });
   $('settingsBtn').onclick = openSettings;
+  $('planBtn').onclick = openPlan;
   app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-pressed') === 'true') return;
     b.disabled = true;

@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily check-in</title>
+<meta name="theme-color" content="#f5f5f7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Check-in">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+window.POS_API = "https://script.google.com/macros/s/AKfycbzRrwHvgvnWdDcBk1AvDSllx6j66b0-2UP1fwK052EYIWoFyFLsWKMZgg197n1JOazR/exec";
+window.google = { script: { run: (function mk(ok, fail) {
+  return new Proxy({}, { get(_, fn) {
+    if (fn === 'withSuccessHandler') return h => mk(h, fail);
+    if (fn === 'withFailureHandler') return h => mk(ok, h);
+    return (...args) => {
+      const attempt = n => fetch(window.POS_API, { method: 'POST', credentials: 'omit', redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .catch(e => { if (n > 0) return new Promise(res => setTimeout(res, 800)).then(() => attempt(n - 1)); throw e; });
+      // Reads retry once on network failure; submissions are idempotent server-side so a retry is safe too.
+      attempt(1).then(r => r.ok ? ok && ok(r.v) : fail && fail(new Error(r.e)),
+                      () => fail && fail(new Error('No connection. Check your signal and try again.')));
+    };
+  } });
+})() } };
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+
+<style>
+:root{
+  --bg:#f5f5f7; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --faint:#86868b;
+  --line:#e5e5ea; --line2:#d2d2d7; --hover:#f0f0f3;
+  --brand:#17352e; --brand2:#1f5c4a; --brand-wash:#e8f1ee;
+  --crit:#dc3c3d; --crit-ink:#b3261e; --crit-wash:#fdeceb;
+  --warn:#fbb315; --warn-ink:#8a5a00; --warn-wash:#fff5dc;
+  --good:#0aac23; --good-ink:#006c10; --good-wash:#e9f8ec;
+  --grid:#e7e7e7; --axis:#c2c2c2;
+  --r:16px; --r-sm:10px;
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.02em}
+h1{font-size:28px;line-height:1.15}
+h2{font-size:19px}
+h3{font-size:15px}
+p{margin:0}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.tiny{font-size:12px}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid rgba(31,92,74,.35);outline-offset:2px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow)}
+.btn{border:0;border-radius:999px;padding:10px 18px;font-weight:600;background:var(--brand);color:#fff;transition:transform .08s,opacity .15s,background .15s;white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+.btn.secondary{background:var(--hover);color:var(--text)}
+.btn.ghost{background:transparent;color:var(--brand2);padding:8px 10px}
+.btn.danger{background:var(--crit-wash);color:var(--crit-ink)}
+.btn.sm{padding:7px 14px;font-size:13px}
+.field{display:block;width:100%;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-sm);font:inherit;background:#fff;color:var(--text)}
+.field:focus{border-color:var(--brand2);outline:none;box-shadow:0 0 0 3px rgba(31,92,74,.15)}
+label.lbl{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
+
+/* status chips: icon + words, never colour alone */
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px 3px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;line-height:1.5}
+.chip svg{width:13px;height:13px;flex:none}
+.chip.crit{background:var(--crit-wash);color:var(--crit-ink)}
+.chip.warn{background:var(--warn-wash);color:var(--warn-ink)}
+.chip.info{background:var(--hover);color:#3a3a3c}
+.chip.good{background:var(--good-wash);color:var(--good-ink)}
+.chip.neutral{background:var(--hover);color:var(--muted)}
+
+/* segmented control */
+.seg{display:inline-flex;background:#e9e9ee;border-radius:10px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:600;color:#3a3a3c}
+.seg button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);color:var(--text)}
+.seg button:disabled{opacity:.5;cursor:default}
+
+/* instant tooltips */
+.tip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:transparent;border:1.5px solid var(--faint);color:var(--faint);font-size:11px;font-weight:700;font-style:normal;cursor:help;vertical-align:middle;margin-left:4px;padding:0;line-height:1}
+[data-tip]{position:relative}
+[data-tip]:hover::after,[data-tip]:focus-visible::after,[data-tip].show-tip::after{
+  content:attr(data-tip);position:absolute;z-index:60;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);
+  width:max-content;max-width:260px;background:#1d1d1f;color:#fff;font-size:12.5px;font-weight:450;line-height:1.4;
+  padding:8px 10px;border-radius:8px;text-align:left;white-space:normal;letter-spacing:0;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+[data-tip].tip-right:hover::after,[data-tip].tip-right:focus-visible::after,[data-tip].tip-right.show-tip::after{left:auto;right:-6px;transform:none}
+[data-tip].tip-left:hover::after,[data-tip].tip-left:focus-visible::after,[data-tip].tip-left.show-tip::after{left:-6px;transform:none}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:#1d1d1f;color:#fff;padding:12px 18px;border-radius:14px;font-weight:550;font-size:14px;z-index:100;transition:all .25s;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast svg{width:18px;height:18px;flex:none}
+
+.spinner{width:18px;height:18px;border:2px solid rgba(0,0,0,.12);border-top-color:var(--brand2);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<style>
+body{background:var(--bg)}
+main{max-width:520px;margin:0 auto;padding:22px 16px 120px}
+.top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
+.brand{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--brand2);text-transform:uppercase}
+.date{font-size:13px;color:var(--muted)}
+.hello{margin-bottom:6px}
+.intro{color:var(--muted);margin-bottom:20px}
+.q{padding:18px;margin-bottom:12px;scroll-margin-top:16px;transition:box-shadow .2s}
+.q.need{box-shadow:0 0 0 2px var(--crit)}
+.q h3{font-size:16px;margin-bottom:12px;display:flex;justify-content:space-between;gap:8px}
+.q h3 .done{color:var(--good-ink);font-size:13px;font-weight:600;display:none}
+.q.answered h3 .done{display:inline}
+.opts{display:grid;gap:8px}
+.opts.two{grid-template-columns:1fr 1fr}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;font-weight:550;min-height:48px;transition:background .12s,border-color .12s}
+.opt .n{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--hover);font-weight:700;font-size:14px;flex:none}
+.opt[aria-checked="true"]{border-color:var(--brand);background:var(--brand-wash)}
+.opt[aria-checked="true"] .n{background:var(--brand);color:#fff}
+.opts.two .opt{justify-content:center}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stepper button{width:52px;height:52px;border-radius:50%;border:0;background:var(--hover);font-size:26px;font-weight:500;line-height:1}
+.stepper output{font-size:34px;font-weight:650;min-width:120px;text-align:center}
+.stepper output small{font-size:15px;color:var(--muted);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;justify-content:center}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.reveal{margin-top:12px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(245,245,247,.88);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);border-top:1px solid var(--line)}
+.bar-in{max-width:520px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.bar .progress{flex:1;font-size:13px;color:var(--muted)}
+.bar .progress b{color:var(--text)}
+.bar .btn{padding:14px 26px;font-size:16px}
+.err{color:var(--crit-ink);font-size:14px;font-weight:550;margin-top:10px;text-align:center}
+.rpe{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 10px}
+.rpe button{aspect-ratio:1/1;border:1.5px solid var(--line);background:#fff;border-radius:14px;font-size:22px;font-weight:700}
+.rpe button[aria-checked="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.rpe-desc{text-align:center;font-size:17px;font-weight:600;min-height:26px;margin-top:14px}
+.state{padding:36px 24px;text-align:center}
+.state .icon{width:72px;height:72px;border-radius:50%;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;animation:pop .45s ease-out}
+.state .icon svg{width:36px;height:36px}
+.state .icon.good{background:var(--good-wash);color:var(--good-ink)}
+.state .icon.wait{background:var(--brand-wash);color:var(--brand2)}
+.state .icon.bad{background:var(--crit-wash);color:var(--crit-ink)}
+.state h2{font-size:22px;margin-bottom:8px}
+.state p{color:var(--muted)}
+.receipt{margin-top:20px;text-align:left;border-top:1px solid var(--line);padding-top:14px;font-size:14px}
+.receipt div{display:flex;justify-content:space-between;padding:4px 0}
+.receipt span:first-child{color:var(--muted)}
+.foot{text-align:center;font-size:12px;color:var(--faint);margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span class="brand">Performance OS</span><span class="date" id="date"></span></div>
+  <div id="view"></div>
+  <p class="foot">Your answers are only visible to your staff.<br>Demo — fictional data only.</p>
+</main>
+<div class="bar" id="bar" hidden><div class="bar-in">
+  <div class="progress" id="progress" aria-live="polite"></div>
+  <button class="btn" id="send" type="button">Submit</button>
+</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const BOOT = (function(){
+  var q = new URLSearchParams(location.search).get('p'), t = q;
+  try { if (q) localStorage.setItem('pos_p', q); else t = localStorage.getItem('pos_p'); } catch (e) {}
+  if (q && history.replaceState) {} // keep ?p= in the URL so "Add to Home Screen" includes it
+  return t ? { token: t, state: null } : { invalid: true };
+})();
+const $ = id => document.getElementById(id);
+const ICON = {
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>'
+};
+const clean = m => String(m || '').replace(/^(Exception|Error):\s*/, '');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const Q = [
+  {k:'sleep', t:'How did you sleep?', o:['Insomnia','Restless sleep','Difficulty falling asleep','Good','Very restful'], scale:true},
+  {k:'hours', t:'How many hours did you sleep?', hours:true},
+  {k:'stress', t:'Are you feeling any stress?', o:[['No','No'],['Yes','Yes']]},
+  {k:'pain', t:'Any (muscle) pain?', o:[['No','No, feeling good'],['Yes','Yes']]},
+  {k:'fatigue', t:'How fatigued are you?', o:['Very fatigued','Slightly fatigued','Normal','Fresh','Not fatigued at all'], scale:true},
+  {k:'ready', t:'Are you able to train today?', o:[['Yes','Yes'],['No','No']]}
+];
+const RPE = ['','Very easy','Easy','Moderate','Somewhat hard','Hard','Hard +','Very hard','Very hard +','Near maximal','Maximal effort'];
+
+let token = BOOT.token, state = BOOT.state, ans = {}, rpe = 0, busy = false, pollTimer = null;
+
+function fmtDate(d){ const [y,m,dd]=d.split('-').map(Number); return new Date(y,m-1,dd).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}); }
+function toast(msg){ const t=$('toast'); t.innerHTML=ICON.check+'<span>'+esc(msg)+'</span>'; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),3200); }
+
+function render(){
+  if (BOOT.invalid) {
+    $('view').innerHTML = stateCard('bad', ICON.x, 'Open your personal link', 'Tap the check-in link your staff sent you. After that, this page remembers you.');
+    return;
+  }
+  $('date').textContent = fmtDate(state.date);
+  $('bar').hidden = !state.next;
+  if (state.next === 'wellness') renderWellness();
+  else if (state.next === 'rpe') renderRpe();
+  else renderStatus();
+  schedulePoll();
+}
+
+function stateCard(kind, icon, title, msg, extra){
+  return '<section class="card state"><div class="icon '+kind+'">'+icon+'</div><h2>'+esc(title)+'</h2><p>'+esc(msg)+'</p>'+(extra||'')+'</section>';
+}
+
+function renderStatus(receipt){
+  const s = state;
+  const icon = s.kind==='rest' ? ICON.moon : s.kind==='waiting' ? ICON.clock : ICON.check;
+  const cls = s.kind==='done' ? 'good' : 'wait';
+  let extra = '<div class="receipt">'
+    + '<div><span>Wellbeing</span><span>'+(s.dayType==='rest'?'Not needed':s.wellbeingDone?'\u2713 Received':s.rpeStatus!=='not_released'?'Missed':'Not yet')+'</span></div>'
+    + '<div><span>RPE</span><span>'+(s.rpeDone?'\u2713 Received':s.dayType==='rest'?'Not needed':s.rpeStatus==='closed'?'Closed':'After training')+'</span></div></div>';
+  $('view').innerHTML = (receipt ? '' : '<h1 class="hello">Hi '+esc(s.name)+'</h1>') + stateCard(cls, icon, receipt || s.title, s.message, extra);
+}
+
+function renderWellness(){
+  let h = '<h1 class="hello">Good morning, '+esc(state.name)+'</h1><p class="intro">'+esc(state.message)+'</p>';
+  Q.forEach(q => {
+    h += '<section class="card q" id="q-'+q.k+'"><h3><span>'+esc(q.t)+'</span><span class="done">\u2713</span></h3>';
+    if (q.hours) {
+      h += '<div class="stepper"><button type="button" aria-label="Less sleep" data-hours="-0.5">\u2212</button><output id="hoursOut" class="num" aria-live="polite">\u2013</output><button type="button" aria-label="More sleep" data-hours="0.5">+</button></div>'
+        + '<div class="chips">'+[6,7,7.5,8,8.5,9].map(v=>'<button type="button" data-sethours="'+v+'">'+v+' h</button>').join('')+'</div>';
+    } else if (q.scale) {
+      h += '<div class="opts" role="radiogroup" aria-label="'+esc(q.t)+'">'+q.o.map((label,i)=>'<button type="button" class="opt" role="radio" aria-checked="false" data-k="'+q.k+'" data-v="'+(i+1)+'"><span class="n">'+(i+1)+'</span>'+esc(label)+'</button>').join('')+'</div>';
+    } else {
+      h += '<div class="opts two" role="radiogroup" aria-label="'+esc(q.t)+'">'+q.o.map(([v,label])=>'<button type="button" class="opt" role="radio" aria-checked="false" data-k="'+q.k+'" data-v="'+v+'">'+esc(label)+'</button>').join('')+'</div>';
+    }
+    if (q.k === 'pain') h += '<div class="reveal" id="painLoc" hidden><label class="lbl" for="loc1">Where? Include left or right</label><input class="field" id="loc1" maxlength="200" placeholder="e.g. Left hamstring" autocomplete="off"><label class="lbl" for="loc2">Second location <span class="muted">(optional)</span></label><input class="field" id="loc2" maxlength="200" autocomplete="off"></div>';
+    h += '</section>';
+  });
+  h += '<section class="card q"><h3><span>Anything else? <span class="muted" style="font-weight:500">(optional)</span></span></h3><textarea class="field" id="notes" rows="3" maxlength="500" placeholder="Optional note for staff"></textarea></section>';
+  $('view').innerHTML = h;
+  $('send').textContent = 'Submit';
+  $('view').querySelectorAll('.opt').forEach(b => b.onclick = () => pick(b.dataset.k, b.dataset.v));
+  $('view').querySelectorAll('[data-hours]').forEach(b => b.onclick = () => setHours((ans.hours == null ? 8 : ans.hours) + Number(b.dataset.hours) * (ans.hours == null ? 0 : 1)));
+  $('view').querySelectorAll('[data-sethours]').forEach(b => b.onclick = () => setHours(Number(b.dataset.sethours)));
+  $('loc1').oninput = updateProgress;
+  updateProgress();
+}
+
+function pick(k, v){
+  ans[k] = (k === 'sleep' || k === 'fatigue') ? Number(v) : v;
+  document.querySelectorAll('.opt[data-k="'+k+'"]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === String(v))));
+  if (k === 'pain') { $('painLoc').hidden = v !== 'Yes'; if (v === 'Yes') setTimeout(()=>$('loc1').focus(), 50); }
+  $('q-'+k).classList.remove('need');
+  updateProgress();
+}
+function setHours(v){
+  v = Math.max(0, Math.min(14, Math.round(v * 2) / 2));
+  ans.hours = v;
+  $('hoursOut').innerHTML = v + ' <small>hours</small>';
+  $('q-hours').classList.remove('need');
+  updateProgress();
+}
+function missing(){
+  const m = Q.filter(q => ans[q.k] === undefined).map(q => q.k);
+  if (ans.pain === 'Yes' && !$('loc1').value.trim() && m.indexOf('pain') < 0) m.push('pain');
+  return m;
+}
+function updateProgress(){
+  if (state.next === 'rpe') { $('progress').innerHTML = rpe ? 'RPE <b>'+rpe+'</b> \u00b7 '+esc(RPE[rpe]) : 'Tap a score'; return; }
+  Q.forEach(q => { const el = $('q-'+q.k); if (el) el.classList.toggle('answered', ans[q.k] !== undefined && !(q.k==='pain' && ans.pain==='Yes' && !$('loc1').value.trim())); });
+  const n = Q.length - missing().length;
+  $('progress').innerHTML = n === Q.length ? '<b>All answered</b> \u00b7 ready to submit' : '<b>'+n+' of '+Q.length+'</b> answered';
+}
+
+function renderRpe(){
+  $('view').innerHTML = '<h1 class="hello">'+esc(state.title)+'</h1><p class="intro">'+esc(state.message)+'</p>'
+    + '<section class="card q"><div class="rpe" role="radiogroup" aria-label="RPE score">'
+    + Array.from({length:10},(_,i)=>'<button type="button" role="radio" aria-checked="false" aria-label="'+(i+1)+' \u2013 '+RPE[i+1]+'" data-r="'+(i+1)+'" class="num">'+(i+1)+'</button>').join('')
+    + '</div><div class="scale"><span>1 \u00b7 Very easy</span><span>10 \u00b7 Maximal</span></div><p class="rpe-desc" id="rpeDesc" aria-live="polite">&nbsp;</p></section>';
+  $('send').textContent = 'Submit RPE';
+  $('view').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+    rpe = Number(b.dataset.r);
+    $('view').querySelectorAll('[data-r]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+    $('rpeDesc').textContent = rpe + ' \u2013 ' + RPE[rpe];
+    updateProgress();
+  });
+  updateProgress();
+}
+
+function setBusy(b){ busy = b; $('send').disabled = b; $('send').innerHTML = b ? '<span class="spinner" style="border-top-color:#fff;border-color:rgba(255,255,255,.3)"></span>' : (state.next==='rpe'?'Submit RPE':'Submit'); }
+function showErr(msg){
+  let e = $('err'); if (!e) { e = document.createElement('p'); e.id='err'; e.className='err'; e.setAttribute('role','alert'); $('view').appendChild(e); }
+  e.textContent = msg;
+}
+
+$('send').onclick = () => {
+  if (busy) return;
+  const type = state.next, d = { type: type };
+  if (type === 'wellness') {
+    const m = missing();
+    if (m.length) {
+      m.forEach(k => $('q-'+k).classList.add('need'));
+      $('q-'+m[0]).scrollIntoView({behavior:'smooth', block:'start'});
+      $('progress').innerHTML = '<b style="color:var(--crit-ink)">'+m.length+' still to answer</b>';
+      return;
+    }
+    Object.assign(d, { sleep:ans.sleep, hours:ans.hours, stress:ans.stress, pain:ans.pain, fatigue:ans.fatigue, ready:ans.ready,
+      loc1:$('loc1').value, loc2:$('loc2').value, notes:$('notes').value });
+  } else {
+    if (!rpe) { $('progress').innerHTML = '<b style="color:var(--crit-ink)">Tap a score first</b>'; return; }
+    d.rpe = rpe;
+  }
+  setBusy(true);
+  const label = type === 'rpe' ? 'RPE' : 'Wellbeing';
+  google.script.run
+    .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : label + ' received at ' + res.time); })
+    .withFailureHandler(err => {
+      // The save may have succeeded even if the response was lost: check before showing an error.
+      google.script.run
+        .withSuccessHandler(s => {
+          setBusy(false);
+          const saved = type === 'rpe' ? s.rpeDone : s.wellbeingDone;
+          if (saved) done(s, label + ' received');
+          else showErr(clean(err && err.message) || 'Couldn\u2019t send. Check your connection and tap Submit again.');
+        })
+        .withFailureHandler(() => { setBusy(false); showErr('No connection. Your answers are still here \u2014 tap Submit again.'); })
+        .checkinState(token);
+    })
+    .submitCheckin(token, d);
+};
+
+function done(s, headline){
+  state = s; ans = {}; rpe = 0;
+  $('bar').hidden = !state.next;
+  window.scrollTo({top:0, behavior:'smooth'});
+  if (state.next) { toast(headline); render(); }
+  else { renderStatus(headline); toast(headline); schedulePoll(); }
+}
+
+function schedulePoll(){
+  clearInterval(pollTimer);
+  if (state && !state.next && state.kind === 'waiting') {
+    pollTimer = setInterval(() => {
+      if (busy || document.visibilityState !== 'visible') return;
+      google.script.run.withSuccessHandler(s => {
+        if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); if (s.next === 'rpe') toast('RPE is open'); }
+      }).withFailureHandler(()=>{}).checkinState(token);
+    }, 30000);
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state && !state.next && !busy)
+    google.script.run.withSuccessHandler(s => { if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); } }).withFailureHandler(()=>{}).checkinState(token);
+});
+
+function start(){
+  if (BOOT.invalid || state) return render();
+  $('view').innerHTML = '<section class="card state"><span class="spinner"></span></section>';
+  google.script.run
+    .withSuccessHandler(s => { state = s; render(); })
+    .withFailureHandler(e => {
+      if (/Invalid link/.test(e && e.message)) { BOOT.invalid = true; return render(); }
+      $('view').innerHTML = stateCard('bad', ICON.x, 'Can\u2019t connect', 'Check your signal, then try again.', '<button class="btn" style="margin-top:18px" onclick="start()">Try again</button>');
+    })
+    .checkinState(token);
+}
+start();
+</script>
+</body>
+</html>

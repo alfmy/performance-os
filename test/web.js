@@ -1,0 +1,83 @@
+// Standalone app test: serves docs/ locally; API calls are routed to the in-memory backend.
+// node test/web.js <outdir>
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const { create, seed, fmt, TZ } = require('./gas');
+const OUT = process.argv[2] || '/tmp/shots'; fs.mkdirSync(OUT, { recursive: true });
+const DOCS = path.join(__dirname, '..', 'docs');
+const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
+
+(async () => {
+  const g = create(seed(35, TODAY, { includeToday: true }));
+  g.sheets.Wellbeing.data = g.sheets.Wellbeing.data.filter((r, i) => i === 0 || !(['P01', 'P02'].includes(r[2]) && fmt(r[1], TZ, 'yyyy-MM-dd') === TODAY));
+  g.sheets.RPE.data = g.sheets.RPE.data.filter((r, i) => i === 0 || fmt(r[1], TZ, 'yyyy-MM-dd') !== TODAY);
+  const srv = http.createServer((req, res) => {
+    const f = path.join(DOCS, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'));
+    if (!f.startsWith(DOCS) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    const type = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }[path.extname(f)] || 'text/plain';
+    res.writeHead(200, { 'Content-Type': type }); res.end(fs.readFileSync(f));
+  }).listen(8765);
+  const errors = [], calls = [];
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.route('https://script.google.com/**', async route => {
+    const req = route.request();
+    if (req.method() !== 'POST' || req.headers()['cookie']) errors.push('bad API request: ' + req.method() + ' cookie=' + !!req.headers()['cookie']);
+    calls.push(JSON.parse(req.postData()).fn);
+    const out = g.call('doPost', { postData: { contents: req.postData() } }).text;
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: out });
+  });
+  const page = async url => { const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && !/favicon|404/.test(m.text()) && errors.push(m.text())); await p.goto('http://localhost:8765' + url); return p; };
+
+  // player via ?p=
+  let p = await page('/?p=' + encodeURIComponent(g.sheets.Players.data[1][3]));
+  await p.waitForSelector('.opt', { timeout: 8000 });
+  for (const [k, v] of [['sleep', '4'], ['stress', 'No'], ['pain', 'No'], ['fatigue', '4'], ['ready', 'Yes']]) await p.click(`.opt[data-k="${k}"][data-v="${v}"]`);
+  await p.click('[data-sethours="8"]');
+  await p.click('#send');
+  await p.waitForSelector('.state .icon', { timeout: 8000 });
+  await p.screenshot({ path: path.join(OUT, 'web-01-player-done.png') });
+  // reopen without ?p= (home-screen icon / remembered)
+  await p.goto('http://localhost:8765/');
+  await p.waitForSelector('.state', { timeout: 8000 });
+  const remembered = await p.textContent('.state h2');
+  await p.close();
+  // no token at all on a fresh device
+  const ctx2 = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const p2 = await ctx2.newPage(); await p2.goto('http://localhost:8765/'); await p2.waitForSelector('.state h2');
+  const fresh = await p2.textContent('.state h2'); await ctx2.close();
+
+  // staff
+  const sp = await b.newPage({ viewport: { width: 1360, height: 900 } });
+  await sp.context().route('https://script.google.com/**', async route => {
+    const out = g.call('doPost', { postData: { contents: route.request().postData() } }).text;
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: out });
+  });
+  sp.on('pageerror', e => errors.push(e.message));
+  await sp.goto('http://localhost:8765/staff.html');
+  await sp.waitForSelector('#code', { timeout: 8000 });
+  await sp.fill('#code', g.props.setupCode); await sp.fill('#nm', 'Alf'); await sp.fill('#em', 'alf@club.nl'); await sp.fill('#pw', 'demo-password-1');
+  await sp.click('#lb');
+  await sp.waitForSelector('.kpis', { timeout: 8000 });
+  await sp.click('#planBtn');
+  await sp.waitForSelector('#planDays .prow:not(.phead)', { timeout: 8000 });
+  // plan tomorrow as rest, and today's RPE to open at a time
+  const rows = await sp.$$('#planDays .prow:not(.phead)');
+  await (await rows[1].$('[data-ptype="rest"]')).click();
+  await sp.waitForSelector('#planDays .prow:nth-child(3) [data-reset]', { timeout: 8000 });
+  await (await sp.$('#planDays .prow:nth-child(2) [data-pt="openAt"]')).fill('23:58');
+  await sp.dispatchEvent('#planDays .prow:nth-child(2) [data-pt="openAt"]', 'change');
+  await sp.waitForTimeout(500);
+  await sp.click('#weekBox summary');
+  await sp.waitForTimeout(200);
+  await sp.screenshot({ path: path.join(OUT, 'web-02-plan.png') });
+  await sp.click('#drClose');
+  await sp.waitForTimeout(800);
+  const hint = await sp.textContent('.controls');
+  await sp.screenshot({ path: path.join(OUT, 'web-03-dashboard.png') });
+  await b.close(); srv.close();
+
+  console.log({ remembered, fresh, hint: hint.replace(/\s+/g, ' ').trim(), calls: [...new Set(calls)].join(',') });
+  console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'No browser errors');
+  process.exit(errors.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

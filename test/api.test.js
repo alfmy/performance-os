@@ -146,3 +146,63 @@ test('legacy sheet views still work', () => {
   g.call('playerLinks_');
   assert.equal(g.sheets['Player Links'].getLastRow(), 23);
 });
+
+function staff(g) { g.call('authStatus'); return g.call('setupOwner', g.props.setupCode, 'o@c.nl', 'O', 'longpassword1').session; }
+function withNow(g, hm, fn) { // fake the clock's HH:mm for schedule tests
+  const orig = g.ctx.nowHm_; g.ctx.nowHm_ = () => hm;
+  try { return fn(); } finally { g.ctx.nowHm_ = orig; }
+}
+
+test('planning: scheduled RPE opens and closes by itself, manual overrides win', () => {
+  const { g, tok } = env();
+  const S = staff(g), today = TODAY;
+  g.call('savePlanDay', S, today, { type: 'training', openAt: '12:30', closeAt: '18:00' });
+  withNow(g, '09:00', () => {
+    assert.equal(g.call('checkinState', tok(1)).next, 'wellness');
+    const d = g.call('getDashboard', S, '');
+    assert.deepEqual(d.day.next, { action: 'open', at: '12:30' });
+  });
+  withNow(g, '12:31', () => assert.equal(g.call('checkinState', tok(1)).next, 'rpe'));
+  withNow(g, '18:00', () => assert.equal(g.call('checkinState', tok(1)).kind, 'done'));
+  // manual close before schedule closes it
+  withNow(g, '13:00', () => { g.call('setRpeStatus', S, 'closed'); assert.equal(g.call('checkinState', tok(2)).kind, 'done'); });
+  // reopen after the scheduled close keeps it open
+  withNow(g, '19:00', () => { g.call('setRpeStatus', S, 'open'); assert.equal(g.call('checkinState', tok(2)).next, 'rpe'); });
+});
+
+test('planning: weekly default, future days, reset, validation', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  const week = [0,1,2,3,4,5,6].map(i => i === 6 ? { type: 'rest' } : { type: 'training', openAt: '12:00', closeAt: '' });
+  const plan = g.call('saveWeekPlan', S, week);
+  const sunday = plan.days.find(d => g.ctx.weekday_(d.date) === 6);
+  assert.equal(sunday.type, 'rest'); assert.equal(sunday.source, 'default');
+  const future = plan.days[3].date;
+  let p = g.call('savePlanDay', S, future, { type: 'rest' });
+  assert.equal(p.days[3].type, 'rest'); assert.equal(p.days[3].source, 'custom');
+  p = g.call('savePlanDay', S, future, null);
+  assert.equal(p.days[3].source, 'default');
+  assert.throws(() => g.call('savePlanDay', S, '2000-01-01', { type: 'rest' }), /today or a future/);
+  assert.throws(() => g.call('savePlanDay', S, future, { type: 'training', openAt: '18:00', closeAt: '12:00' }), /close after/);
+  assert.throws(() => g.call('savePlanDay', S, future, { type: 'training', openAt: '25:00' }), /12:30/);
+  assert.throws(() => g.call('saveWeekPlan', tok(1), week), /AUTH/);
+  // today follows the weekly default when not customised
+  if (g.ctx.weekday_(TODAY) === 6) assert.equal(g.call('checkinState', tok(1)).kind, 'rest');
+});
+
+test('JSON API: whitelist, errors, player and staff flows', () => {
+  const { g, tok } = env();
+  const post = (fn, ...args) => JSON.parse(g.call('doPost', { postData: { contents: JSON.stringify({ fn, args }) } }).text);
+  assert.equal(post('checkinState', tok(1)).v.next, 'wellness');
+  assert.equal(post('submitCheckin', tok(1), W).v.ok, true);
+  assert.deepEqual(post('refreshDashboard_'), { ok: false, e: 'Unknown request' });
+  assert.deepEqual(post('doGet', {}), { ok: false, e: 'Unknown request' });
+  assert.deepEqual(post('constructor'), { ok: false, e: 'Unknown request' });
+  assert.equal(post('getDashboard', 'x').e, 'AUTH');
+  post('authStatus');
+  const S = post('setupOwner', g.props.setupCode, 'o@c.nl', 'O', 'longpassword1').v.session;
+  assert.equal(post('getDashboard', S, '').v.summary.active, 22);
+  assert.equal(post('setAppUrl', S, 'https://example.github.io/pos/').v, 'https://example.github.io/pos/');
+  assert.match(post('getPlayerLinks', S).v[0].url, /^https:\/\/example\.github\.io\/pos\/\?p=/);
+  assert.equal(post('setAppUrl', S, 'javascript:alert(1)').ok, false);
+});

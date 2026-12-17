@@ -5,7 +5,7 @@
  * comparison, which made submissions slow enough to time out on phones).
  */
 const DB_ID = '1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0';
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.6.0';
 
 const SHEETS = {
   players: 'Players',       // ID | Name | Active | Token
@@ -121,49 +121,126 @@ function rpeRows_() {
     .map(r => ({ time: r[0] instanceof Date ? r[0].getTime() : null, date: day_(r[1]), id: String(r[2]), rpe: num_(r[3]) }));
 }
 
-/** date -> {type:'training'|'rest', rpe:'not_released'|'open'|'closed', updated, by} */
+/* ---------- Day plan ----------
+ * Each date has a type (training/rest) and RPE timing. Sources, in order:
+ *   1. a row in the Days sheet (set from the dashboard or the plan),
+ *   2. the weekly default plan (Script Properties 'weekPlan', Mon..Sun),
+ *   3. training day, no scheduled times.
+ * RPE status is worked out at read time from the staff's manual action and the
+ * scheduled open/close times, so no background timers are needed.
+ */
+const DAY_HEADERS = ['Date', 'Day type', 'RPE status', 'Updated', 'Updated by', 'RPE opens', 'RPE closes'];
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function hm_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz_(), 'HH:mm');
+  v = String(v || '').trim();
+  const m = v.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return '';
+  const out = ('0' + m[1]).slice(-2) + ':' + m[2];
+  return HM.test(out) ? out : '';
+}
+function nowHm_() { return Utilities.formatDate(new Date(), tz_(), 'HH:mm'); }
+
+function defaultWeek_() { return [0, 1, 2, 3, 4, 5, 6].map(() => ({ type: 'training', openAt: '', closeAt: '' })); }
+function weekPlan_() {
+  try {
+    const w = JSON.parse(PropertiesService.getScriptProperties().getProperty('weekPlan') || 'null');
+    if (Array.isArray(w) && w.length === 7) return w.map(x => ({ type: x.type === 'rest' ? 'rest' : 'training', openAt: hm_(x.openAt), closeAt: hm_(x.closeAt) }));
+  } catch (e) { }
+  return defaultWeek_();
+}
+/** 0 = Monday … 6 = Sunday */
+function weekday_(date) { const p = date.split('-').map(Number); return (new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay() + 6) % 7; }
+
+/** Raw day records keyed by date (only dates with a Days row or legacy setting). */
 function days_() {
   const m = {};
-  // Legacy v0.4 control (Settings: Control date + Day mode) — used only if Days has no row.
   const c = config_();
   const cd = c['Control date'];
   const legacyDate = cd instanceof Date ? day_(cd) : String(cd || '').slice(0, 10);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(legacyDate)) {
-    const mode = String(c['Day mode'] || 'training');
-    m[legacyDate] = { type: mode === 'rest' ? 'rest' : 'training', rpe: mode === 'rpe' ? 'open' : 'not_released', updated: null, by: 'v0.4' };
+  const mode = String(c['Day mode'] || 'training');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(legacyDate) && (mode === 'rpe' || mode === 'rest')) {
+    m[legacyDate] = { type: mode === 'rest' ? 'rest' : 'training', manual: mode === 'rpe' ? 'open' : '', openAt: '', closeAt: '', updated: null, by: 'v0.4', legacy: true };
   }
   rows_(SHEETS.days).forEach(r => {
     const d = day_(r[0]);
     if (!d) return;
     m[d] = {
       type: r[1] === 'rest' ? 'rest' : 'training',
-      rpe: r[2] === 'open' || r[2] === 'closed' ? r[2] : 'not_released',
+      manual: r[2] === 'open' || r[2] === 'closed' ? r[2] : '',
+      openAt: hm_(r[5]), closeAt: hm_(r[6]),
       updated: r[3] instanceof Date ? r[3].getTime() : null,
       by: String(r[4] || '')
     };
   });
+  Object.defineProperty(m, '__week', { value: weekPlan_(), enumerable: false });
+  Object.defineProperty(m, '__today', { value: day_(), enumerable: false });
+  Object.defineProperty(m, '__now', { value: nowHm_(), enumerable: false });
   return m;
 }
 
-function dayInfo_(date, map) {
-  return (map || days_())[date] || { type: 'training', rpe: 'not_released', updated: null, by: '' };
+function rawDay_(date, map) {
+  if (map[date]) return Object.assign({ source: map[date].legacy ? 'legacy' : 'custom' }, map[date]);
+  const w = (map.__week || weekPlan_())[weekday_(date)];
+  return { type: w.type, manual: '', openAt: w.type === 'rest' ? '' : w.openAt, closeAt: w.type === 'rest' ? '' : w.closeAt, updated: null, by: '', source: 'default' };
 }
 
-/** Update a day's controls. Caller must hold the script lock. */
+/** Effective day: {type, rpe:'not_released'|'open'|'closed', manual, openAt, closeAt, source, next} */
+function dayInfo_(date, map) {
+  map = map || days_();
+  const r = rawDay_(date, map), today = map.__today || day_(), now = map.__now || nowHm_();
+  let rpe = 'not_released';
+  if (r.type === 'training') {
+    if (date < today) rpe = r.manual || r.openAt ? 'closed' : 'not_released';
+    else if (date === today) {
+      if (r.manual === 'closed' || (r.closeAt && now >= r.closeAt && (r.manual === 'open' || (r.openAt && now >= r.openAt)))) rpe = 'closed';
+      else if (r.manual === 'open' || (r.openAt && now >= r.openAt)) rpe = 'open';
+    }
+  }
+  return {
+    type: r.type, rpe: rpe, manual: r.manual, openAt: r.openAt, closeAt: r.closeAt, source: r.source, updated: r.updated, by: r.by,
+    // what happens next today, for "opens automatically at 12:30" hints
+    next: date === today && r.type === 'training'
+      ? (rpe === 'not_released' && r.openAt && now < r.openAt ? { action: 'open', at: r.openAt }
+        : rpe === 'open' && r.closeAt && now < r.closeAt ? { action: 'close', at: r.closeAt } : null)
+      : null
+  };
+}
+
+/** Save a day's plan/controls. patch: {type, manual, openAt, closeAt}. Caller must hold the script lock. */
 function writeDay_(date, patch, by) {
-  const s = ensureSheet_(SHEETS.days, ['Date', 'Day type', 'RPE status', 'Updated', 'Updated by']);
-  const cur = Object.assign({}, dayInfo_(date), patch);
+  const s = ensureSheet_(SHEETS.days, DAY_HEADERS);
+  if (s.getLastColumn() < DAY_HEADERS.length) s.getRange(1, 1, 1, DAY_HEADERS.length).setValues([DAY_HEADERS]);
+  const map = days_();
+  const base = rawDay_(date, map);
+  const cur = {
+    type: patch.type !== undefined ? patch.type : base.type,
+    manual: patch.manual !== undefined ? patch.manual : (base.source === 'legacy' ? base.manual : base.manual || ''),
+    openAt: patch.openAt !== undefined ? hm_(patch.openAt) : base.openAt,
+    closeAt: patch.closeAt !== undefined ? hm_(patch.closeAt) : base.closeAt
+  };
+  if (cur.type === 'rest') { cur.manual = ''; }
   const vals = s.getDataRange().getValues();
   const i = vals.findIndex((r, k) => k > 0 && day_(r[0]) === date);
   const row = i < 0 ? Math.max(s.getLastRow(), 1) + 1 : i + 1;
   s.getRange(row, 1).setNumberFormat('@');
-  s.getRange(row, 1, 1, 5).setValues([[date, cur.type, cur.rpe, new Date(), by || '']]);
+  s.getRange(row, 6, 1, 2).setNumberFormat('@');
+  s.getRange(row, 1, 1, 7).setValues([[date, cur.type, cur.manual, new Date(), by || '', cur.openAt, cur.closeAt]]);
+  const eff = dayInfo_(date, days_());
   // Keep v0.4 Settings in step for today so a rollback to v0.4 behaves the same.
   if (date === day_()) {
     setSetting_('Control date', date, true);
-    setSetting_('Day mode', cur.type === 'rest' ? 'rest' : cur.rpe === 'open' ? 'rpe' : 'training');
+    setSetting_('Day mode', eff.type === 'rest' ? 'rest' : eff.rpe === 'open' ? 'rpe' : 'training');
   }
-  return cur;
+  return eff;
+}
+
+function deleteDay_(date) {
+  const s = db_().getSheetByName(SHEETS.days);
+  if (!s) return;
+  const vals = s.getDataRange().getValues();
+  for (let k = vals.length - 1; k > 0; k--) if (day_(vals[k][0]) === date) s.deleteRow(k + 1);
 }
 
 function audit_(user, action, detail) {

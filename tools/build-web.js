@@ -1,0 +1,100 @@
+// Builds the standalone app (player check-in + staff dashboard) into docs/ for GitHub Pages.
+// The same HTML as the Apps Script pages, with google.script.run replaced by a
+// cookie-free fetch to the Apps Script JSON API (doPost).
+//
+//   node tools/build-web.js <apps-script-exec-url> [outDir]
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..'), SRC = path.join(ROOT, 'src');
+const API = process.argv[2];
+const OUT = process.argv[3] || path.join(ROOT, 'docs');
+if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(API || '')) { console.error('Usage: build-web.js <exec url>'); process.exit(1); }
+const version = (fs.readFileSync(path.join(SRC, 'Db.js'), 'utf8').match(/APP_VERSION = '([^']+)'/) || [])[1];
+const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
+fs.mkdirSync(OUT, { recursive: true });
+
+const SHIM = `
+window.POS_API = ${JSON.stringify(API)};
+window.google = { script: { run: (function mk(ok, fail) {
+  return new Proxy({}, { get(_, fn) {
+    if (fn === 'withSuccessHandler') return h => mk(h, fail);
+    if (fn === 'withFailureHandler') return h => mk(ok, h);
+    return (...args) => {
+      const attempt = n => fetch(window.POS_API, { method: 'POST', credentials: 'omit', redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .catch(e => { if (n > 0) return new Promise(res => setTimeout(res, 800)).then(() => attempt(n - 1)); throw e; });
+      // Reads retry once on network failure; submissions are idempotent server-side so a retry is safe too.
+      attempt(1).then(r => r.ok ? ok && ok(r.v) : fail && fail(new Error(r.e)),
+                      () => fail && fail(new Error('No connection. Check your signal and try again.')));
+    };
+  } });
+})() } };
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+`;
+
+function head(title, short) {
+  return `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${title}</title>
+<meta name="theme-color" content="#f5f5f7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="${short}">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="${short === 'Check-in' ? 'manifest.webmanifest' : 'staff.webmanifest'}">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>${SHIM}</script>`;
+}
+
+// ---- Player page: token from ?p= (saved on the device so the home-screen icon keeps working)
+const PLAYER_BOOT = `(function(){
+  var q = new URLSearchParams(location.search).get('p'), t = q;
+  try { if (q) localStorage.setItem('pos_p', q); else t = localStorage.getItem('pos_p'); } catch (e) {}
+  if (q && history.replaceState) {} // keep ?p= in the URL so "Add to Home Screen" includes it
+  return t ? { token: t, state: null } : { invalid: true };
+})()`;
+let player = read('Player.html')
+  .replace(/<base target="_top">/, '')
+  .replace("<?!= include_('Styles') ?>", read('Styles.html'))
+  .replace('<?!= boot ?>', PLAYER_BOOT)
+  .replace('<head>', '<head>\n' + head('Daily check-in', 'Check-in'))
+  .replace('This link isn\\u2019t working', 'Open your personal link')
+  .replace('Ask your staff for your personal check-in link.', 'Tap the check-in link your staff sent you. After that, this page remembers you.');
+// ---- Staff page
+let staff = read('Staff.html')
+  .replace(/<base target="_top">/, '')
+  .replace("<?!= include_('Styles') ?>", read('Styles.html'))
+  .replace("<?!= include_('StaffApp') ?>", read('StaffApp.html'))
+  .replace('<?!= boot ?>', JSON.stringify({ version }))
+  .replace('<head>', '<head>\n' + head('Performance OS', 'Performance OS'));
+for (const [n, h] of [['index.html', player], ['staff.html', staff]]) {
+  if (/<\?/.test(h)) throw Error(n + ': unprocessed template tag');
+  fs.writeFileSync(path.join(OUT, n), h);
+}
+
+const manifest = (name, short, start) => JSON.stringify({
+  name, short_name: short, start_url: start, scope: './', display: 'standalone',
+  background_color: '#f5f5f7', theme_color: '#f5f5f7',
+  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
+}, null, 2);
+// Player start_url omitted on purpose: browsers then use the URL the player installed from (with ?p=).
+fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), manifest('Performance OS check-in', 'Check-in', undefined));
+fs.writeFileSync(path.join(OUT, 'staff.webmanifest'), manifest('Performance OS', 'Performance OS', 'staff.html'));
+
+fs.writeFileSync(path.join(OUT, 'sw.js'), `// Network first, so updates arrive immediately; cached copy only when offline.
+const CACHE = 'pos-${version}';
+const SHELL = ['./', 'index.html', 'staff.html', 'icon-192.png', 'apple-touch-icon.png'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
+`);
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+fs.writeFileSync(path.join(OUT, '404.html'), '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><p style="font:16px system-ui;padding:40px;text-align:center">Page not found. Use the link your staff sent you.</p>');
+console.log('Built', OUT, 'v' + version, '→ API', API);
