@@ -163,7 +163,7 @@ function kpis(d){
     const df = Math.round((s.avgRpe - s.avgRpe7) * 10) / 10;
     delta = (df > 0 ? '\u25b2 ' + df + ' above' : df < 0 ? '\u25bc ' + Math.abs(df) + ' below' : 'Same as') + ' 7-day average (' + s.avgRpe7 + ')';
   } else if (s.avgRpe7 != null) delta = '7-day average ' + s.avgRpe7;
-  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted" style="font-size:22px">\u2013</span>', esc(delta || 'No scores yet'),
+  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted" style="font-size:22px">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
     'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
     s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
