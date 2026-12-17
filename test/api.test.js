@@ -279,3 +279,34 @@ test('switch off several players at once: only those, history kept, links stop, 
   assert.equal(back.changed, 1);
   assert.ok(back.players.find(p => p.id === ids[0]).active);
 });
+
+test('planning: wellness opens and closes at planned times; RPE still ends it; submissions respect the window', () => {
+  const { g, tok } = env();
+  const S = staff(g), today = TODAY;
+  g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:00', wClose: '10:30', openAt: '12:30', closeAt: '' });
+  withNow(g, '06:30', () => {
+    const st = g.call('checkinState', tok(1));
+    assert.equal(st.next, ''); assert.equal(st.kind, 'waiting'); assert.match(st.title, /07:00/);
+    assert.throws(() => g.call('submitCheckin', tok(1), W), /opens at 07:00/);
+    assert.match(g.call('getDashboard', S, '').day.wellness, /not_open/);
+  });
+  withNow(g, '07:00', () => { assert.equal(g.call('checkinState', tok(1)).next, 'wellness'); assert.equal(g.call('submitCheckin', tok(1), W).ok, true); });
+  withNow(g, '10:30', () => {
+    const st = g.call('checkinState', tok(2));
+    assert.equal(st.next, ''); assert.match(st.title, /closed/);
+    assert.throws(() => g.call('submitCheckin', tok(2), W), /closed/);
+    assert.equal(g.call('checkinState', tok(1)).kind, 'waiting'); // already submitted: waiting for RPE
+  });
+  withNow(g, '12:31', () => assert.equal(g.call('checkinState', tok(2)).next, 'rpe'));
+  // RPE released by hand before the wellness close time still ends wellness
+  g.call('savePlanDay', S, today, { type: 'training', wOpen: '', wClose: '11:00', openAt: '', closeAt: '' });
+  withNow(g, '09:00', () => { g.call('setRpeStatus', S, 'open'); assert.equal(g.call('checkinState', tok(3)).next, 'rpe'); });
+  // validation
+  const future = g.call('getPlan', S, 7).days[2].date;
+  assert.throws(() => g.call('savePlanDay', S, future, { type: 'training', wOpen: '10:00', wClose: '09:00' }), /Wellness must close after/);
+  assert.throws(() => g.call('savePlanDay', S, future, { type: 'training', wOpen: '13:00', openAt: '12:00' }), /before RPE opens/);
+  // weekly default carries the wellness window
+  const week = [0,1,2,3,4,5,6].map(() => ({ type: 'training', wOpen: '06:45', wClose: '10:00', openAt: '', closeAt: '' }));
+  const plan = g.call('saveWeekPlan', S, week);
+  assert.equal(plan.week[0].wOpen, '06:45'); assert.equal(plan.days[3].wClose, '10:00');
+});
