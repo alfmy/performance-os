@@ -68,6 +68,14 @@ const SHIM = `window.google={script:{run:(function mk(ok,fail){return new Proxy(
   if (!fit.inner || fit.page > 60) throw Error('squad table should scroll inside its box, page still: ' + JSON.stringify(fit));
   await p.evaluate(() => document.getElementById('tbl').scrollTop = 300);
   await shot(p, '04b-staff-squad-tab');
+  await p.setViewportSize({ width: 1000, height: 540 });     // a short laptop window
+  await p.waitForTimeout(300);
+  await p.evaluate(() => document.getElementById('tbl').scrollTop = 0);
+  await shot(p, '04d-staff-squad-short');
+  const short = await p.evaluate(() => ({ page: document.documentElement.scrollHeight - innerHeight, box: document.getElementById('tbl').clientHeight }));
+  if (short.page > 4) throw Error('short window: page should not scroll ' + JSON.stringify(short));
+  await p.setViewportSize(desktop);
+  await p.waitForTimeout(300);
   await p.click('[data-filter="attention"]');
   await p.click('[data-sort="sleep"]');
   await p.waitForTimeout(100);

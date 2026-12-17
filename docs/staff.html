@@ -147,6 +147,12 @@ body{min-height:100vh}
 .tabs .ct{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:rgba(0,0,0,.07);font-size:12px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
 .tabs .ct.hot{background:var(--brand);color:#fff}
 .panel{animation:fadein .16s ease-out}
+body[data-view="squad"] .wrap{padding-bottom:0}
+body[data-view="squad"] .foot{display:none}
+body[data-view="squad"] .head .controls,body[data-view="squad"] .head p{display:none}
+body[data-view="squad"] .head{margin-bottom:6px}
+body[data-view="squad"] #squadSec{margin-bottom:12px}
+body[data-view="squad"] .tabs{margin-bottom:12px}
 @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .head h1 span{color:var(--muted);font-weight:500}
@@ -183,7 +189,7 @@ table{width:100%;border-collapse:separate;border-spacing:0}
 th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650;text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;z-index:1;background:#fff;box-shadow:inset 0 -1px 0 var(--line)}
 th button{border:0;background:none;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;padding:0;display:inline-flex;gap:4px;align-items:center}
 th[aria-sort] button{color:var(--text)}
-td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px}
 tbody tr{cursor:pointer}
 tbody tr:hover td{background:#fafafb}
 td.name{font-weight:620}
@@ -268,7 +274,7 @@ td.name{font-weight:620}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.6.4"};</script>
+<script>const BOOT = {"version":"0.6.5"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -378,11 +384,12 @@ function render(){
     + kpis(d)
     + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today suggest action: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
-    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:16px 16px 4px"><h2>Squad</h2><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
+    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
     + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section></div>'
-    + '<p class="tiny muted" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
+    + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
+  document.body.dataset.view = S.tab;
   bindDash();
   renderTable(); renderTrends();
   const hd = app.querySelector('.top'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight + 'px');
@@ -401,15 +408,15 @@ function tabs(d){
 function fitTable(){
   const t = $('tbl'); if (!t || !t.offsetParent) return;
   const top = t.getBoundingClientRect().top + window.scrollY;
-  let h = Math.max(320, window.innerHeight - top - 28);
+  let h = Math.max(200, window.innerHeight - top - 14);
   t.style.maxHeight = h + 'px';
   const extra = document.documentElement.scrollHeight - window.innerHeight; // footer and padding under the table
-  if (extra > 0 && t.scrollHeight > t.clientHeight) t.style.maxHeight = Math.max(320, h - extra) + 'px';
+  if (extra > 0 && t.scrollHeight > t.clientHeight) t.style.maxHeight = Math.max(200, h - extra) + 'px';
 }
 window.addEventListener('resize', () => { clearTimeout(fitTable._h); fitTable._h = setTimeout(fitTable, 120); });
 function setTab(k, opts){
   if (!TABS.some(t => t[0] === k)) return;
-  S.tab = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
+  S.tab = k; document.body.dataset.view = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
   TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
   if (k === 'squad') requestAnimationFrame(fitTable);
   if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
