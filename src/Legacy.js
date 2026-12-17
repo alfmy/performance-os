@@ -31,9 +31,9 @@ function menuDay_(patch, label) {
   try { writeDay_(day_(), patch, 'Sheet menu'); } finally { lock.releaseLock(); }
   audit_('Sheet menu', label, day_());
 }
-function releaseRpe_() { menuDay_({ type: 'training', rpe: 'open' }, 'Released RPE'); }
-function closeRpe_() { menuDay_({ rpe: 'closed' }, 'Closed RPE'); }
-function restDay_() { menuDay_({ type: 'rest', rpe: 'not_released' }, 'Set rest day'); }
+function releaseRpe_() { menuDay_({ type: 'training', manual: 'open' }, 'Released RPE'); }
+function closeRpe_() { menuDay_({ manual: 'closed' }, 'Closed RPE'); }
+function restDay_() { menuDay_({ type: 'rest' }, 'Set rest day'); }
 function trainingDay_() { menuDay_({ type: 'training' }, 'Set training day'); }
 function upgradeV04_() { refreshDashboard_(); refreshTrends_(); }
 
@@ -112,5 +112,5 @@ function playerLinks_() {
   t.clearContents();
   t.appendRow(['Player', 'Private link']);
   const p = players_().filter(x => x.active);
-  if (p.length) t.getRange(2, 1, p.length, 2).setValues(p.map(x => [x.name, url + '?token=' + encodeURIComponent(x.token)]));
+  if (p.length) t.getRange(2, 1, p.length, 2).setValues(p.map(x => [x.name, playerUrl_(x)]));
 }

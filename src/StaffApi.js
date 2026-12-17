@@ -48,35 +48,106 @@ function setDayType(session, type) {
   const me = requireStaff_(session);
   if (type !== 'training' && type !== 'rest') throw Error('Invalid day type');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    const patch = { type: type };
-    if (type === 'rest') patch.rpe = 'not_released';
-    writeDay_(day_(), patch, me.email);
-  } finally { lock.releaseLock(); }
+  try { writeDay_(day_(), { type: type }, me.email); } finally { lock.releaseLock(); }
   audit_(me.email, type === 'rest' ? 'Set rest day' : 'Set training day', day_());
   return getDashboard(session, day_());
 }
 
-/** Public (staff): release / close / reset RPE for today. */
+/** Public (staff): release / close / reset RPE for today (overrides the schedule). */
 function setRpeStatus(session, status) {
   const me = requireStaff_(session);
   if (['open', 'closed', 'not_released'].indexOf(status) < 0) throw Error('Invalid RPE status');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    const date = day_();
-    if (dayInfo_(date).type === 'rest' && status === 'open') throw Error('Switch to a training day before releasing RPE.');
-    writeDay_(date, { rpe: status }, me.email);
+    const date = day_(), info = dayInfo_(date), now = nowHm_();
+    if (info.type === 'rest' && status === 'open') throw Error('Switch to a training day before releasing RPE.');
+    const patch = { manual: status === 'not_released' ? '' : status };
+    // Reopening after the scheduled close time: drop today's close time so it stays open.
+    if (status === 'open' && info.closeAt && now >= info.closeAt) patch.closeAt = '';
+    // Reset: clear any scheduled time that has already passed.
+    if (status === 'not_released') { if (info.openAt && now >= info.openAt) patch.openAt = ''; if (info.closeAt && now >= info.closeAt) patch.closeAt = ''; }
+    writeDay_(date, patch, me.email);
   } finally { lock.releaseLock(); }
   audit_(me.email, { open: 'Released RPE', closed: 'Closed RPE', not_released: 'Reset RPE' }[status], day_());
   return getDashboard(session, day_());
 }
 
+/* ---------- Planning ---------- */
+
+function cleanPlanDay_(d) {
+  d = d || {};
+  const type = d.type === 'rest' ? 'rest' : 'training';
+  const openAt = type === 'rest' ? '' : hm_(d.openAt), closeAt = type === 'rest' ? '' : hm_(d.closeAt);
+  if ((d.openAt && !openAt) || (d.closeAt && !closeAt)) throw Error('Use times like 12:30.');
+  if (openAt && closeAt && closeAt <= openAt) throw Error('RPE must close after it opens.');
+  return { type: type, openAt: openAt, closeAt: closeAt };
+}
+
+/** Public (staff): weekly default + the next `days` days. */
+function getPlan(session, days) {
+  requireStaff_(session);
+  days = Math.min(Math.max(Number(days) || 28, 7), 70);
+  const map = days_(), today = day_(), out = [];
+  for (let i = 0; i < days; i++) {
+    const d = addDays_(today, i), info = dayInfo_(d, map);
+    out.push({ date: d, type: info.type, openAt: info.openAt, closeAt: info.closeAt, source: info.source, rpe: info.rpe, manual: info.manual });
+  }
+  return { week: weekPlan_(), days: out, today: today, now: nowHm_() };
+}
+
+/** Public (staff): set the weekly default (index 0 = Monday). */
+function saveWeekPlan(session, week) {
+  const me = requireStaff_(session);
+  if (!Array.isArray(week) || week.length !== 7) throw Error('Invalid weekly plan');
+  const clean = week.map(cleanPlanDay_);
+  PropertiesService.getScriptProperties().setProperty('weekPlan', JSON.stringify(clean));
+  audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' '));
+  return getPlan(session);
+}
+
+/** Public (staff): plan one day (today or later). Passing null resets it to the weekly default. */
+function savePlanDay(session, date, plan) {
+  const me = requireStaff_(session);
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < day_()) throw Error('Choose today or a future date.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (plan === null) {
+      if (date === day_()) { const p = cleanPlanDay_(weekPlan_()[weekday_(date)]); writeDay_(date, { type: p.type, openAt: p.openAt, closeAt: p.closeAt }, me.email); }
+      else deleteDay_(date);
+    } else {
+      const p = cleanPlanDay_(plan);
+      writeDay_(date, { type: p.type, openAt: p.openAt, closeAt: p.closeAt }, me.email);
+    }
+  } finally { lock.releaseLock(); }
+  audit_(me.email, 'Planned day', date + ' ' + JSON.stringify(plan));
+  return getPlan(session);
+}
+
+/** Where player links point: the standalone app if configured, otherwise this script. */
+function appUrl_() {
+  const u = String(PropertiesService.getScriptProperties().getProperty('appUrl') || '');
+  return /^https:\/\/[^\s"<>]+$/.test(u) ? u.replace(/[?#].*$/, '') : '';
+}
+function playerUrl_(p) {
+  const app = appUrl_();
+  return app ? app + '?p=' + encodeURIComponent(p.token) : ScriptApp.getService().getUrl() + '?token=' + encodeURIComponent(p.token);
+}
+
 /** Public (staff): private player links. Staff-only because links are credentials. */
 function getPlayerLinks(session) {
   const me = requireStaff_(session);
-  const url = ScriptApp.getService().getUrl();
   audit_(me.email, 'Viewed player links', '');
-  return players_().filter(p => p.active).map(p => ({ id: p.id, name: p.name, url: url + '?token=' + encodeURIComponent(p.token) }));
+  return players_().filter(p => p.active).map(p => ({ id: p.id, name: p.name, url: playerUrl_(p) }));
+}
+
+/** Public (owner): point player links at the standalone app ('' = back to the script URL). */
+function setAppUrl(session, url) {
+  const me = requireStaff_(session, true);
+  url = String(url || '').trim();
+  if (url && !/^https:\/\/[^\s"<>]+$/.test(url)) throw Error('Enter a full https:// address.');
+  PropertiesService.getScriptProperties().setProperty('appUrl', url);
+  audit_(me.email, 'Set app URL', url);
+  return appUrl_();
 }
 
 /** Public (staff): read-only health check of the database. */

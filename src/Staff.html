@@ -84,6 +84,13 @@ td.name{font-weight:620}
 .entries .vals{display:flex;flex-wrap:wrap;gap:6px 14px}
 .entries .vals span{color:var(--muted)} .entries .vals b{color:var(--text);font-weight:600}
 .note{font-size:13.5px;color:#3a3a3c;background:var(--hover);border-radius:8px;padding:6px 10px;margin-top:6px}
+.prow{display:grid;grid-template-columns:110px 150px 112px 112px 1fr;gap:8px 12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:0}
+.prow.phead{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650;padding:6px 0}
+.pdate{display:flex;flex-direction:column;line-height:1.25}
+.ptime{width:112px;padding:6px 8px;font-size:14px}
+.pbadge{display:flex;gap:8px;align-items:center;justify-content:flex-end;white-space:nowrap}
+@media (max-width:700px){.prow{grid-template-columns:1fr auto}.prow.phead{display:none}.ptime{width:100%}.pbadge{grid-column:1/-1;justify-content:flex-start}}
 /* login */
 .login{max-width:400px;margin:10vh auto;padding:32px}
 .login h1{margin-bottom:6px}

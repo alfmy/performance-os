@@ -64,7 +64,7 @@ function create(seed) {
   let lockHeld = false;
   const stats = { openById: 0 };
   const ctx = {
-    console, Date, JSON, Math, Map, Set, Object, Array, String, Number, Error, isFinite, isNaN, parseInt, encodeURIComponent, RegExp,
+    globalThis: null, console, Date, JSON, Math, Map, Set, Object, Array, String, Number, Error, isFinite, isNaN, parseInt, encodeURIComponent, RegExp,
     SpreadsheetApp: { openById: () => { stats.openById++; return ss; }, flush() { }, getUi() { throw Error('no ui'); } },
     Session: { getScriptTimeZone: () => TZ, getActiveUser: () => ({ getEmail: () => '' }) },
     Utilities: {
@@ -93,6 +93,8 @@ function create(seed) {
     }
   };
   const context = vm.createContext(ctx);
+  context.globalThis = context;
+  context.ContentService = { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) };
   fs.readdirSync(SRC).filter(f => f.endsWith('.js')).sort().forEach(f => vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), context, { filename: f }));
   return { ctx: context, sheets, props, cache, stats, call: (fn, ...a) => context[fn](...a) };
 }

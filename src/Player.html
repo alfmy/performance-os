@@ -253,7 +253,18 @@ document.addEventListener('visibilitychange', () => {
     google.script.run.withSuccessHandler(s => { if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); } }).withFailureHandler(()=>{}).checkinState(token);
 });
 
-render();
+function start(){
+  if (BOOT.invalid || state) return render();
+  $('view').innerHTML = '<section class="card state"><span class="spinner"></span></section>';
+  google.script.run
+    .withSuccessHandler(s => { state = s; render(); })
+    .withFailureHandler(e => {
+      if (/Invalid link/.test(e && e.message)) { BOOT.invalid = true; return render(); }
+      $('view').innerHTML = stateCard('bad', ICON.x, 'Can\u2019t connect', 'Check your signal, then try again.', '<button class="btn" style="margin-top:18px" onclick="start()">Try again</button>');
+    })
+    .checkinState(token);
+}
+start();
 </script>
 </body>
 </html>
