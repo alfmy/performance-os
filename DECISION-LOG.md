@@ -1,0 +1,23 @@
+# Decision log
+
+Choices that shape the app, with the reason and what else was considered. Newest first.
+
+## 2026-12-17 · v0.6.7
+
+**Red means one thing on staff screens: a player said they can't train.**
+Why: it changes today's session; everything red competes for attention, so nothing gets it.
+Other urgent flags (e.g. pain 3+ days) are amber with the words "Act now"; low scores are amber with ▼.
+Considered: no red at all (rejected: "can't train" must stand out); red for every sev-3 flag (the old way).
+
+**Never pre-fill a wellness answer.**
+Why: a default pulls answers towards itself and the data is the point. Hours start blank too.
+
+**The tick only shows after the server has saved.**
+Why: a "Done" that was never stored is worse than a slow one. The button says "Saving…" at once (under 0.4 s) instead.
+
+**Not in yet, Missed, Rest day and RPE not collected never look the same.**
+Why: a blank must not be read as a zero or as a no-show.
+Not in yet = window still open · Missed = closed without an answer · · = RPE not collected · – = no answer.
+
+**Work happens on `develop/<topic>` branches.**
+Why: pushing `main` publishes the app (GitHub Pages). A branch can be backed up without going live; it is merged with `--no-ff` only on the owner's approval.

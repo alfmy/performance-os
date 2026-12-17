@@ -25,7 +25,7 @@ function state_(p) {
   else if (r) s = { next: '', kind: 'done', title: 'All done for today', message: w ? 'Wellbeing and RPE received. Thank you.' : 'RPE received. Thank you.' };
   else if (!w && day.rpe === 'closed') s = { next: '', kind: 'done', title: 'Nothing more today', message: 'Today\u2019s check-ins are closed.' };
   else if (day.rpe === 'closed') s = { next: '', kind: 'done', title: 'All done for today', message: 'Wellbeing received. RPE is closed for today.' };
-  else s = { next: '', kind: 'waiting', title: 'Wellbeing received', message: 'Your RPE question will appear here after training.' };
+  else s = { next: '', kind: 'waiting', title: 'Wellbeing received', message: day.openAt && !day.manual ? 'Your RPE question opens here at ' + day.openAt + ', after training.' : 'Your RPE question will appear here after training.' };
   return Object.assign(base, s);
 }
 

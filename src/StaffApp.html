@@ -124,7 +124,7 @@ function tabs(d){
   return '<nav class="tabs" role="tablist" aria-label="Views">' + TABS.map(([k, l, n, t], i) => {
     const c = n ? n(d) : null;
     return '<button type="button" role="tab" id="t-' + k + '" data-tab="' + k + '" aria-controls="p-' + k + '" aria-selected="' + (S.tab === k) + '" title="' + l + ' (' + (i + 1) + ')">' + l
-      + (c == null ? '' : ' <span class="ct' + (k === 'today' && c ? ' hot' : '') + '" title="' + esc(t) + '">' + c + '</span>') + '</button>';
+      + (c == null ? '' : ' <span class="ct' + '' + '" title="' + esc(t) + '">' + c + '</span>') + '</button>';
   }).join('') + '</nav>';
 }
 // The squad table scrolls inside its own box so the page stays still: the box fills the window below it.
@@ -192,7 +192,7 @@ function kpis(d){
     : card('Wellbeing', s.wellbeingDone + '<small> / ' + s.wellbeingRequired + '</small>',
       '<div class="meter" style="flex:1 0 100%"><i style="width:' + pct(s.wellbeingDone, s.wellbeingRequired) + '%"></i></div>'
       + (wMiss ? '<button class="link" data-goto="missingW">' + wMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
-      'Morning wellbeing questionnaires completed, out of active players.');
+      'Morning wellbeing questionnaires completed, out of active players.', 'doneW');
   let k2;
   if (rest) k2 = card('RPE', '<span class="muted" style="font-size:22px">Rest day</span>', 'Not required', 'Post-training RPE received.');
   else if (!d.rpeExpected) k2 = card('RPE', '<span class="muted" style="font-size:22px">Not released</span>',
@@ -200,21 +200,23 @@ function kpis(d){
   else k2 = card('RPE', s.rpeDone + '<small> / ' + s.rpeRequired + '</small>',
     '<div class="meter" style="flex:1 0 100%"><i style="width:' + pct(s.rpeDone, s.rpeRequired) + '%"></i></div>'
     + (rMiss ? '<button class="link" data-goto="missingR">' + rMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
-    'Post-training RPE scores received, out of active players.');
+    'Post-training RPE scores received, out of active players.', 'doneR');
   let delta = '';
   if (s.avgRpe != null && s.avgRpe7 != null) {
     const df = Math.round((s.avgRpe - s.avgRpe7) * 10) / 10;
     delta = (df > 0 ? '\u25b2 ' + df + ' above' : df < 0 ? '\u25bc ' + Math.abs(df) + ' below' : 'Same as') + ' 7-day average (' + s.avgRpe7 + ')';
   } else if (s.avgRpe7 != null) delta = '7-day average ' + s.avgRpe7;
   const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted" style="font-size:22px">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
-    'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.');
+    'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.', s.avgRpe != null || s.avgRpe7 != null ? 'trends' : '');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
     s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
-    'Players with flags that suggest action today. See the list below.');
+    'Players with flags that suggest action today. See the list below.', s.attention ? 'attention' : '');
   return '<div class="kpis">' + k1 + k2 + k3 + k4 + '</div>';
 }
-function card(label, val, sub, help){
-  return '<div class="card kpi"><div class="k-lab">' + label + tip(help) + '</div><div class="k-val num">' + val + '</div><div class="k-sub">' + sub + '</div></div>';
+function card(label, val, sub, help, go){
+  return '<div class="card kpi"><div class="k-lab">' + label + tip(help) + '</div>'
+    + (go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>')
+    + '<div class="k-sub">' + sub + '</div></div>';
 }
 
 function flagChips(flags, max){
@@ -222,15 +224,29 @@ function flagChips(flags, max){
   return flags.slice(0, max || 9).map(f => '<span class="chip ' + SEV[f.sev] + '" data-tip="' + esc(f.detail + (f.action ? ' \u2014 ' + f.action : '')) + '">' + SEV_ICON[f.sev] + esc(f.label) + '</span>').join(' ');
 }
 
-// Colour only where action is needed: red = act now, an amber dot = review, everything else plain.
-function sevTag(sev){ return sev === 3 ? '<span class="chip crit">' + ICON.alert + 'Act now</span>' : '<span class="st rev"><i></i>Review</span>'; }
+// Red is kept for one thing only: a player who said they can't train (it changes today's session).
+// Other urgent flags are amber with words; everything else is plain. Never colour alone.
+function sevTag(sev, code){
+  if (code === 'unable') return '<span class="chip crit">' + ICON.alert + 'Can\u2019t train</span>';
+  return sev === 3 ? '<span class="chip warn">' + ICON.alert + 'Act now</span>' : '<span class="st rev"><i></i>Review</span>';
+}
+// Whether this player's morning check-in can still come in today.
+function wellnessOpen(d){ return d.isToday && d.day.type === 'training' && d.day.wellness !== 'closed'; }
 function attention(d){
   const list = d.rows.filter(r => r.attention).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  if (!list.length) return '<div class="card empty">' + ICON.check24 + '<span>' + (d.day.type === 'rest' ? 'Rest day. Nothing to review.' : 'No one needs attention right now.') + '</span></div>';
+  if (!list.length) {
+    const s = d.summary, dy = d.day;
+    const msg = dy.type === 'rest' ? 'Rest day. Nothing to review.'
+      : !s.wellbeingDone && d.isToday && dy.wellness === 'not_open' ? 'Nobody\u2019s in yet. The check-in opens at ' + dy.wOpen + '; answers appear here as they arrive.'
+      : !s.wellbeingDone && d.isToday && dy.wellness === 'open' ? 'Nobody\u2019s in yet. Answers appear here as they arrive. Players use their own link, found under Settings \u2192 Manage players.'
+      : !s.wellbeingDone ? 'No check-ins this day.'
+      : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + ' checked in.';
+    return '<div class="card empty">' + ICON.check24 + '<span>' + esc(msg) + '</span></div>';
+  }
   return '<div class="att">' + list.map(r => {
     const top = r.flags[0];
     return '<button type="button" class="card" data-player="' + esc(r.id) + '">'
-      + '<div class="who"><span>' + esc(r.name) + '</span>' + sevTag(top.sev) + '</div>'
+      + '<div class="who"><span>' + esc(r.name) + '</span>' + sevTag(top.sev, r.flags.some(f => f.code === 'unable') ? 'unable' : top.code) + '</div>'
       + '<div class="act"><b>' + esc(top.action) + '.</b> ' + esc(top.detail) + '</div>'
       + '<div class="why">' + esc(r.flags.map(f => f.label).join(' \u00b7 ')) + '</div>'
       + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '')
@@ -243,6 +259,8 @@ function filters(d){
   const opts = [['all', 'All', d.rows.length], ['attention', 'Attention', n(r => r.attention)], ['missingW', 'No wellbeing', n(r => r.missingW)]];
   if (d.rpeExpected) opts.push(['missingR', 'No RPE', n(r => r.missingR)]);
   opts.push(['unable', 'Can\u2019t train', n(r => r.w && r.w.ready === 'No')]);
+  if (S.filter === 'doneW') opts.push(['doneW', 'Checked in', n(r => r.w)]);
+  if (S.filter === 'doneR') opts.push(['doneR', 'RPE in', n(r => r.rpe != null)]);
   return '<div class="seg" role="group" aria-label="Filter squad">' + opts.map(o => '<button type="button" data-filter="' + o[0] + '" aria-pressed="' + (S.filter === o[0]) + '">' + o[1] + ' <span class="muted num">' + o[2] + '</span></button>').join('') + '</div>';
 }
 
@@ -279,6 +297,8 @@ function renderTable(){
       case 'missingW': return r.missingW;
       case 'missingR': return r.missingR;
       case 'unable': return r.w && r.w.ready === 'No';
+      case 'doneW': return !!r.w;
+      case 'doneR': return r.rpe != null;
     }
     return true;
   });
@@ -288,9 +308,14 @@ function renderTable(){
   const body = rows.map(r => {
     const w = r.w;
     const st = d.day.type === 'rest' ? '<span class="chip neutral">' + ICON.moon + 'Rest</span>'
-      : r.attention ? sevTag(r.flags[0].sev)
-      : r.missingW ? '<span class="st none">Not in yet</span>'
+      : r.attention ? sevTag(r.flags[0].sev, r.flags.some(f => f.code === 'unable') ? 'unable' : r.flags[0].code)
+      : r.missingW ? (wellnessOpen(d) ? '<span class="st none" data-tip="The morning check-in is still open">Not in yet</span>' : '<span class="st miss" data-tip="The morning check-in closed without an answer">Missed</span>')
       : '<span class="st ok">OK</span>';
+    // Different things never look the same: not answered (\u2013), RPE not collected (blank), RPE missed.
+    const rpeCell = r.rpe != null ? '<span class="v">' + r.rpe + '</span>'
+      : !d.rpeExpected ? '<span class="v none" data-tip="RPE not collected ' + (d.isToday && d.day.type === 'training' ? 'yet' : 'this day') + '">\u00b7</span>'
+      : d.day.rpe === 'open' ? '<span class="v none" data-tip="RPE is open">Not in yet</span>'
+      : '<span class="v none miss" data-tip="RPE closed without an answer">Missed</span>';
     const scale = (v, usual) => v == null ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v <= 2 ? 'bad' : (usual != null && usual - v >= 1.5) ? 'low' : '') + '" ' + (usual != null ? 'data-tip="Usual ' + usual + '"' : '') + '>' + (v <= 2 ? '\u25bc ' : '') + v + '</span>';
     const yn = (v, badWhen, cls) => !w ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v === badWhen ? cls : 'plain') + '">' + esc(v) + '</span>';
     const pain = !w ? '<span class="v none">\u2013</span>' : w.pain === 'Yes' ? '<span class="v low" data-tip="' + esc([w.loc1, w.loc2].filter(Boolean).join(', ')) + '">Yes \u00b7 ' + esc(w.loc1.length > 16 ? w.loc1.slice(0, 15) + '\u2026' : w.loc1) + '</span>' : '<span class="v plain">No</span>';
@@ -303,11 +328,13 @@ function renderTable(){
       + '<td data-l="Stress">' + yn(w && w.stress, 'Yes', 'plain') + '</td>'
       + '<td data-l="Pain">' + pain + '</td>'
       + '<td data-l="Train?">' + yn(w && w.ready, 'No', 'stop') + '</td>'
-      + '<td data-l="RPE">' + (r.rpe == null ? '<span class="v none">\u2013</span>' : '<span class="v">' + r.rpe + '</span>') + '</td>'
+      + '<td data-l="RPE">' + rpeCell + '</td>'
       + '</tr>';
   }).join('');
-  $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="9" class="muted" style="padding:24px;text-align:center;cursor:default">No players match.</td></tr>') + '</tbody></table>';
+  $('tbl').innerHTML = '<table>' + head + '<tbody>' + (body || '<tr><td colspan="9" class="muted" style="padding:24px;text-align:center;cursor:default">' + (S.q || S.filter !== 'all' ? 'No players match' + (S.filter !== 'all' ? ' this filter' : '') + '. <button type="button" class="link" id="clearF">Show all players</button>' : 'No active players yet. Add your squad under <button type="button" class="link" id="goSettings">Settings \u2192 Manage players</button>.') + '</td></tr>') + '</tbody></table>';
   fitTable();
+  if ($('clearF')) $('clearF').onclick = () => { S.q = ''; S.filter = 'all'; $('q').value = ''; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.filter === 'all'))); renderTable(); };
+  if ($('goSettings')) $('goSettings').onclick = () => $('settingsBtn').click();
   // On mobile show status beside the name
   if (matchMedia('(max-width:700px)').matches) $('tbl').querySelectorAll('tbody tr[data-player]').forEach(tr => { const sc = tr.querySelector('.statuscell'); tr.querySelector('.statusm').outerHTML = sc.innerHTML; });
 }
@@ -417,7 +444,8 @@ function guardClose(dr, close){
 }
 function closeOverlay(){
   if ($('ask')) $('ask').remove();
-  ['drawer', 'scrim', 'modal'].forEach(id => { const el = $(id); if (el) el.remove(); });
+  // A short exit (140 ms, quicker than the way in). The ids go at once so the page acts as closed straight away.
+  ['drawer', 'scrim', 'modal'].forEach(id => { const el = $(id); if (!el) return; el.removeAttribute('id'); el.classList.remove('on'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 160); });
   $('ctip').hidden = true;
 }
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('ask')) { $('ask').remove(); return; } const sc = $('scrim'); if (sc && sc.onclick) sc.onclick(); else closeOverlay(); });
@@ -652,6 +680,7 @@ function bindDash(){
   app.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
     const g = b.dataset.goto;
     if (g === 'attention') { setTab('today'); $('attSec').scrollIntoView({behavior:'smooth', block:'start'}); return; }
+    if (g === 'trends') { setTab('trends'); return; }
     S.filter = g; S.tab = 'squad'; render(); setTab('squad');
   });
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
