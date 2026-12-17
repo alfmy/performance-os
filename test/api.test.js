@@ -314,3 +314,46 @@ test('planning: wellness opens and closes at planned times; RPE still ends it; s
   const plan = g.call('saveWeekPlan', S, week);
   assert.equal(plan.week[0].wOpen, '06:45'); assert.equal(plan.days[3].wClose, '10:00');
 });
+
+test('z-scores: own rolling 28 days, need 7 earlier check-ins, review at -1.5, act at -2, total on the same scale', () => {
+  const { g } = env();
+  const day = i => g.call('addDays_', '2026-03-01', i);
+  const W = new Map(), R = new Map();
+  // 8 earlier days: sleep alternates 4/5, hours 7/9, fatigue 3/4 (mean 4.5, 8, 3.5)
+  for (let i = 1; i <= 8; i++) {
+    const a = i % 2;
+    W.set(day(-i) + '|P', { sleep: 4 + a, hours: 7 + 2 * a, fatigue: 3 + a, pain: 'No', stress: 'No', ready: 'Yes' });
+    R.set(day(-i) + '|P', { rpe: 5 + a });
+  }
+  const base = g.call('baseline_', 'P', day(0), W, R, 28);
+  assert.equal(base.n, 8); assert.equal(base.sleep, 4.5);
+  const sd = Math.sqrt(8 * 0.25 / 7); // sample SD of four 4s and four 5s
+  assert.ok(Math.abs(base.sd.sleep - sd) < 1e-9);
+  const z = g.call('zScores_', { sleep: 4, hours: 8, fatigue: 3.5 }, 6, base);
+  assert.equal(z.sleep, Math.round(-0.5 / sd * 100) / 100); // -0.94
+  assert.equal(z.hours, 0); assert.equal(z.fatigue, 0);
+  assert.equal(z.rpe, Math.round(0.5 / sd * 100) / 100);
+  // total: items move together for this player, so a fall in all three is about as unusual as one item falling
+  const all = g.call('zScores_', { sleep: 4, hours: 7, fatigue: 3 }, null, base);
+  assert.ok(Math.abs(all.total - all.sleep) < 0.01, JSON.stringify(all));
+
+  // flags: -1.5 Review (sev 2), -2 Act now (sev 3); facts only, no advice
+  const f1 = g.call('assess_', { sleep: 4, hours: 8, fatigue: 3.5, pain: 'No', stress: 'No', ready: 'Yes' }, null, base, 0);
+  assert.equal(f1.length, 0); // -0.94 is within this player's normal range
+  const f2 = g.call('assess_', { sleep: 3, hours: 8, fatigue: 3.5, pain: 'No', stress: 'No', ready: 'Yes' }, null, base, 0);
+  assert.equal(f2[0].code, 'sleep'); assert.equal(f2[0].sev, 3); assert.match(f2[0].detail, /z \u22122\.8 \(usual 4\.5\)/);
+  assert.equal(f2[0].action, undefined);
+
+  // fewer than 7 earlier check-ins: no z yet, plain answers only
+  [7, 8].forEach(i => W.delete(day(-i) + '|P'));
+  const b6 = g.call('baseline_', 'P', day(0), W, R, 28);
+  const z6 = g.call('zScores_', { sleep: 1, hours: 8, fatigue: 3.5 }, null, b6);
+  assert.equal(z6.sleep, null); assert.equal(z6.n, 6); assert.equal(z6.min, 7);
+  // always the same answer: no SD, so no z (never divide by zero)
+  const same = new Map(); for (let i = 1; i <= 9; i++) same.set(day(-i) + '|Q', { sleep: 4, hours: 8, fatigue: 4 });
+  const bq = g.call('baseline_', 'Q', day(0), same, new Map(), 28);
+  assert.equal(g.call('zScores_', { sleep: 2, hours: 8, fatigue: 4 }, null, bq).sleep, null);
+  // the 28-day window: a check-in 29 days ago is not part of the baseline
+  same.set(day(-29) + '|Q', { sleep: 1, hours: 3, fatigue: 1 });
+  assert.equal(g.call('baseline_', 'Q', day(0), same, new Map(), 28).n, 9);
+});
