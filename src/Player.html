@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<base target="_top">
+<?!= include_('Styles') ?>
+<style>
+body{background:var(--bg)}
+main{max-width:520px;margin:0 auto;padding:22px 16px 120px}
+.top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
+.brand{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--brand2);text-transform:uppercase}
+.date{font-size:13px;color:var(--muted)}
+.hello{margin-bottom:6px}
+.intro{color:var(--muted);margin-bottom:20px}
+.q{padding:18px;margin-bottom:12px;scroll-margin-top:16px;transition:box-shadow .2s}
+.q.need{box-shadow:0 0 0 2px var(--crit)}
+.q h3{font-size:16px;margin-bottom:12px;display:flex;justify-content:space-between;gap:8px}
+.q h3 .done{color:var(--good-ink);font-size:13px;font-weight:600;display:none}
+.q.answered h3 .done{display:inline}
+.opts{display:grid;gap:8px}
+.opts.two{grid-template-columns:1fr 1fr}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;font-weight:550;min-height:48px;transition:background .12s,border-color .12s}
+.opt .n{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--hover);font-weight:700;font-size:14px;flex:none}
+.opt[aria-checked="true"]{border-color:var(--brand);background:var(--brand-wash)}
+.opt[aria-checked="true"] .n{background:var(--brand);color:#fff}
+.opts.two .opt{justify-content:center}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stepper button{width:52px;height:52px;border-radius:50%;border:0;background:var(--hover);font-size:26px;font-weight:500;line-height:1}
+.stepper output{font-size:34px;font-weight:650;min-width:120px;text-align:center}
+.stepper output small{font-size:15px;color:var(--muted);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;justify-content:center}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.reveal{margin-top:12px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(245,245,247,.88);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);border-top:1px solid var(--line)}
+.bar-in{max-width:520px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.bar .progress{flex:1;font-size:13px;color:var(--muted)}
+.bar .progress b{color:var(--text)}
+.bar .btn{padding:14px 26px;font-size:16px}
+.err{color:var(--crit-ink);font-size:14px;font-weight:550;margin-top:10px;text-align:center}
+.rpe{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 10px}
+.rpe button{aspect-ratio:1/1;border:1.5px solid var(--line);background:#fff;border-radius:14px;font-size:22px;font-weight:700}
+.rpe button[aria-checked="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.rpe-desc{text-align:center;font-size:17px;font-weight:600;min-height:26px;margin-top:14px}
+.state{padding:36px 24px;text-align:center}
+.state .icon{width:72px;height:72px;border-radius:50%;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;animation:pop .45s ease-out}
+.state .icon svg{width:36px;height:36px}
+.state .icon.good{background:var(--good-wash);color:var(--good-ink)}
+.state .icon.wait{background:var(--brand-wash);color:var(--brand2)}
+.state .icon.bad{background:var(--crit-wash);color:var(--crit-ink)}
+.state h2{font-size:22px;margin-bottom:8px}
+.state p{color:var(--muted)}
+.receipt{margin-top:20px;text-align:left;border-top:1px solid var(--line);padding-top:14px;font-size:14px}
+.receipt div{display:flex;justify-content:space-between;padding:4px 0}
+.receipt span:first-child{color:var(--muted)}
+.foot{text-align:center;font-size:12px;color:var(--faint);margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span class="brand">Performance OS</span><span class="date" id="date"></span></div>
+  <div id="view"></div>
+  <p class="foot">Your answers are only visible to your staff.<br>Demo — fictional data only.</p>
+</main>
+<div class="bar" id="bar" hidden><div class="bar-in">
+  <div class="progress" id="progress" aria-live="polite"></div>
+  <button class="btn" id="send" type="button">Submit</button>
+</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const BOOT = <?!= boot ?>;
+const $ = id => document.getElementById(id);
+const ICON = {
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>'
+};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const Q = [
+  {k:'sleep', t:'How did you sleep?', o:['Insomnia','Restless sleep','Difficulty falling asleep','Good','Very restful'], scale:true},
+  {k:'hours', t:'How many hours did you sleep?', hours:true},
+  {k:'stress', t:'Are you feeling any stress?', o:[['No','No'],['Yes','Yes']]},
+  {k:'pain', t:'Any (muscle) pain?', o:[['No','No, feeling good'],['Yes','Yes']]},
+  {k:'fatigue', t:'How fatigued are you?', o:['Very fatigued','Slightly fatigued','Normal','Fresh','Not fatigued at all'], scale:true},
+  {k:'ready', t:'Are you able to train today?', o:[['Yes','Yes'],['No','No']]}
+];
+const RPE = ['','Very easy','Easy','Moderate','Somewhat hard','Hard','Hard +','Very hard','Very hard +','Near maximal','Maximal effort'];
+
+let token = BOOT.token, state = BOOT.state, ans = {}, rpe = 0, busy = false, pollTimer = null;
+
+function fmtDate(d){ const [y,m,dd]=d.split('-').map(Number); return new Date(y,m-1,dd).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}); }
+function toast(msg){ const t=$('toast'); t.innerHTML=ICON.check+'<span>'+esc(msg)+'</span>'; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),3200); }
+
+function render(){
+  if (BOOT.invalid) {
+    $('view').innerHTML = stateCard('bad', ICON.x, 'This link isn\u2019t working', 'Ask your staff for your personal check-in link.');
+    return;
+  }
+  $('date').textContent = fmtDate(state.date);
+  $('bar').hidden = !state.next;
+  if (state.next === 'wellness') renderWellness();
+  else if (state.next === 'rpe') renderRpe();
+  else renderStatus();
+  schedulePoll();
+}
+
+function stateCard(kind, icon, title, msg, extra){
+  return '<section class="card state"><div class="icon '+kind+'">'+icon+'</div><h2>'+esc(title)+'</h2><p>'+esc(msg)+'</p>'+(extra||'')+'</section>';
+}
+
+function renderStatus(receipt){
+  const s = state;
+  const icon = s.kind==='rest' ? ICON.moon : s.kind==='waiting' ? ICON.clock : ICON.check;
+  const cls = s.kind==='done' ? 'good' : 'wait';
+  let extra = '<div class="receipt">'
+    + '<div><span>Wellbeing</span><span>'+(s.dayType==='rest'?'Not needed':s.wellbeingDone?'\u2713 Received':'Not yet')+'</span></div>'
+    + '<div><span>RPE</span><span>'+(s.rpeDone?'\u2713 Received':s.dayType==='rest'?'Not needed':s.rpeStatus==='closed'?'Closed':'After training')+'</span></div></div>';
+  $('view').innerHTML = (receipt ? '' : '<h1 class="hello">Hi '+esc(s.name)+'</h1>') + stateCard(cls, icon, receipt || s.title, s.message, extra);
+}
+
+function renderWellness(){
+  let h = '<h1 class="hello">Good morning, '+esc(state.name)+'</h1><p class="intro">'+esc(state.message)+'</p>';
+  Q.forEach(q => {
+    h += '<section class="card q" id="q-'+q.k+'"><h3><span>'+esc(q.t)+'</span><span class="done">\u2713</span></h3>';
+    if (q.hours) {
+      h += '<div class="stepper"><button type="button" aria-label="Less sleep" data-hours="-0.5">\u2212</button><output id="hoursOut" class="num" aria-live="polite">\u2013</output><button type="button" aria-label="More sleep" data-hours="0.5">+</button></div>'
+        + '<div class="chips">'+[6,7,7.5,8,8.5,9].map(v=>'<button type="button" data-sethours="'+v+'">'+v+' h</button>').join('')+'</div>';
+    } else if (q.scale) {
+      h += '<div class="opts" role="radiogroup" aria-label="'+esc(q.t)+'">'+q.o.map((label,i)=>'<button type="button" class="opt" role="radio" aria-checked="false" data-k="'+q.k+'" data-v="'+(i+1)+'"><span class="n">'+(i+1)+'</span>'+esc(label)+'</button>').join('')+'</div>';
+    } else {
+      h += '<div class="opts two" role="radiogroup" aria-label="'+esc(q.t)+'">'+q.o.map(([v,label])=>'<button type="button" class="opt" role="radio" aria-checked="false" data-k="'+q.k+'" data-v="'+v+'">'+esc(label)+'</button>').join('')+'</div>';
+    }
+    if (q.k === 'pain') h += '<div class="reveal" id="painLoc" hidden><label class="lbl" for="loc1">Where? Include left or right</label><input class="field" id="loc1" maxlength="200" placeholder="e.g. Left hamstring" autocomplete="off"><label class="lbl" for="loc2">Second location <span class="muted">(optional)</span></label><input class="field" id="loc2" maxlength="200" autocomplete="off"></div>';
+    h += '</section>';
+  });
+  h += '<section class="card q"><h3><span>Anything else? <span class="muted" style="font-weight:500">(optional)</span></span></h3><textarea class="field" id="notes" rows="3" maxlength="500" placeholder="Optional note for staff"></textarea></section>';
+  $('view').innerHTML = h;
+  $('send').textContent = 'Submit';
+  $('view').querySelectorAll('.opt').forEach(b => b.onclick = () => pick(b.dataset.k, b.dataset.v));
+  $('view').querySelectorAll('[data-hours]').forEach(b => b.onclick = () => setHours((ans.hours == null ? 8 : ans.hours) + Number(b.dataset.hours) * (ans.hours == null ? 0 : 1)));
+  $('view').querySelectorAll('[data-sethours]').forEach(b => b.onclick = () => setHours(Number(b.dataset.sethours)));
+  $('loc1').oninput = updateProgress;
+  updateProgress();
+}
+
+function pick(k, v){
+  ans[k] = (k === 'sleep' || k === 'fatigue') ? Number(v) : v;
+  document.querySelectorAll('.opt[data-k="'+k+'"]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === String(v))));
+  if (k === 'pain') { $('painLoc').hidden = v !== 'Yes'; if (v === 'Yes') setTimeout(()=>$('loc1').focus(), 50); }
+  $('q-'+k).classList.remove('need');
+  updateProgress();
+}
+function setHours(v){
+  v = Math.max(0, Math.min(14, Math.round(v * 2) / 2));
+  ans.hours = v;
+  $('hoursOut').innerHTML = v + ' <small>hours</small>';
+  $('q-hours').classList.remove('need');
+  updateProgress();
+}
+function missing(){
+  const m = Q.filter(q => ans[q.k] === undefined).map(q => q.k);
+  if (ans.pain === 'Yes' && !$('loc1').value.trim() && m.indexOf('pain') < 0) m.push('pain');
+  return m;
+}
+function updateProgress(){
+  if (state.next === 'rpe') { $('progress').innerHTML = rpe ? 'RPE <b>'+rpe+'</b> \u00b7 '+esc(RPE[rpe]) : 'Tap a score'; return; }
+  Q.forEach(q => { const el = $('q-'+q.k); if (el) el.classList.toggle('answered', ans[q.k] !== undefined && !(q.k==='pain' && ans.pain==='Yes' && !$('loc1').value.trim())); });
+  const n = Q.length - missing().length;
+  $('progress').innerHTML = n === Q.length ? '<b>All answered</b> \u00b7 ready to submit' : '<b>'+n+' of '+Q.length+'</b> answered';
+}
+
+function renderRpe(){
+  $('view').innerHTML = '<h1 class="hello">'+esc(state.title)+'</h1><p class="intro">'+esc(state.message)+'</p>'
+    + '<section class="card q"><div class="rpe" role="radiogroup" aria-label="RPE score">'
+    + Array.from({length:10},(_,i)=>'<button type="button" role="radio" aria-checked="false" aria-label="'+(i+1)+' \u2013 '+RPE[i+1]+'" data-r="'+(i+1)+'" class="num">'+(i+1)+'</button>').join('')
+    + '</div><div class="scale"><span>1 \u00b7 Very easy</span><span>10 \u00b7 Maximal</span></div><p class="rpe-desc" id="rpeDesc" aria-live="polite">&nbsp;</p></section>';
+  $('send').textContent = 'Submit RPE';
+  $('view').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+    rpe = Number(b.dataset.r);
+    $('view').querySelectorAll('[data-r]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+    $('rpeDesc').textContent = rpe + ' \u2013 ' + RPE[rpe];
+    updateProgress();
+  });
+  updateProgress();
+}
+
+function setBusy(b){ busy = b; $('send').disabled = b; $('send').innerHTML = b ? '<span class="spinner" style="border-top-color:#fff;border-color:rgba(255,255,255,.3)"></span>' : (state.next==='rpe'?'Submit RPE':'Submit'); }
+function showErr(msg){
+  let e = $('err'); if (!e) { e = document.createElement('p'); e.id='err'; e.className='err'; e.setAttribute('role','alert'); $('view').appendChild(e); }
+  e.textContent = msg;
+}
+
+$('send').onclick = () => {
+  if (busy) return;
+  const type = state.next, d = { type: type };
+  if (type === 'wellness') {
+    const m = missing();
+    if (m.length) {
+      m.forEach(k => $('q-'+k).classList.add('need'));
+      $('q-'+m[0]).scrollIntoView({behavior:'smooth', block:'start'});
+      $('progress').innerHTML = '<b style="color:var(--crit-ink)">'+m.length+' still to answer</b>';
+      return;
+    }
+    Object.assign(d, { sleep:ans.sleep, hours:ans.hours, stress:ans.stress, pain:ans.pain, fatigue:ans.fatigue, ready:ans.ready,
+      loc1:$('loc1').value, loc2:$('loc2').value, notes:$('notes').value });
+  } else {
+    if (!rpe) { $('progress').innerHTML = '<b style="color:var(--crit-ink)">Tap a score first</b>'; return; }
+    d.rpe = rpe;
+  }
+  setBusy(true);
+  const label = type === 'rpe' ? 'RPE' : 'Wellbeing';
+  google.script.run
+    .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : label + ' received at ' + res.time); })
+    .withFailureHandler(err => {
+      // The save may have succeeded even if the response was lost: check before showing an error.
+      google.script.run
+        .withSuccessHandler(s => {
+          setBusy(false);
+          const saved = type === 'rpe' ? s.rpeDone : s.wellbeingDone;
+          if (saved) done(s, label + ' received');
+          else showErr((err && err.message) || 'Couldn\u2019t send. Check your connection and tap Submit again.');
+        })
+        .withFailureHandler(() => { setBusy(false); showErr('No connection. Your answers are still here \u2014 tap Submit again.'); })
+        .checkinState(token);
+    })
+    .submitCheckin(token, d);
+};
+
+function done(s, headline){
+  state = s; ans = {}; rpe = 0;
+  $('bar').hidden = !state.next;
+  window.scrollTo({top:0, behavior:'smooth'});
+  if (state.next) { toast(headline); render(); }
+  else { renderStatus(headline); toast(headline); schedulePoll(); }
+}
+
+function schedulePoll(){
+  clearInterval(pollTimer);
+  if (state && !state.next && state.kind === 'waiting') {
+    pollTimer = setInterval(() => {
+      if (busy || document.visibilityState !== 'visible') return;
+      google.script.run.withSuccessHandler(s => {
+        if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); if (s.next === 'rpe') toast('RPE is open'); }
+      }).withFailureHandler(()=>{}).checkinState(token);
+    }, 30000);
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state && !state.next && !busy)
+    google.script.run.withSuccessHandler(s => { if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); } }).withFailureHandler(()=>{}).checkinState(token);
+});
+
+render();
+</script>
+</body>
+</html>

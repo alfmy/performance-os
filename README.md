@@ -1,0 +1,59 @@
+# Performance OS
+
+Daily wellbeing + post-training RPE capture for the squad, with a practitioner dashboard.
+Google Apps Script web app; Google Sheets is the database.
+
+| | |
+|---|---|
+| Script ID | `1luZ-eaQO95JfrjHyLXlRMdTv4qgK19xV-XuSOTo2e3lka0dj3uHCgdkC` |
+| Database | Sheet `1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0` |
+| Live deployment (URL never changes) | `AKfycbzRrwHvgvnWdDcBk1AvDSllx6j66b0-2UP1fwK052EYIWoFyFLsWKMZgg197n1JOazR` |
+| Test deployment (@HEAD, owner only) | `AKfycbx6ZMa9UXUYQUxzDNDitWmXfIM2ZKvnrFtwxo34TqA` |
+
+## How it works
+
+- `…/exec?token=<player token>` → that player's check-in page. It picks the right questionnaire automatically:
+  RPE when staff have released it, otherwise morning wellbeing; rest days show "no check-in needed".
+- `…/exec` (no token) → practitioner sign-in and dashboard.
+
+## Code layout (`src/` is what gets pushed)
+
+| File | Purpose |
+|---|---|
+| `Db.js` | Sheet access, typed records, day controls, audit log |
+| `Checkin.js` | Player API (`checkinState`, `submitCheckin`) — idempotent |
+| `Auth.js` | Practitioner accounts, sessions, rate limiting |
+| `Analytics.js` | Flags, baselines, squad series, player profiles (pure functions) |
+| `Staff.js` | Practitioner API — every function calls `requireStaff_` first |
+| `Main.js` | `doGet` router |
+| `Legacy.js` | Sheet menu, Daily Overview / Historical Trends sheets, daily email |
+| `Player.html`, `Staff.html`, `StaffApp.html`, `Styles.html` | UI |
+
+Functions ending in `_` cannot be called from the browser. Every other top-level function can be, by anyone, so it must check a player token or a staff session itself.
+
+## Database sheets
+
+Existing (unchanged): `Players` (ID | Name | Active | Token), `Wellbeing`, `RPE`, `Settings`, `Daily Overview`, `Historical Trends`, `Player Links`.
+New in v0.5 (created automatically): `Days` (training/rest + RPE status per date) and `Audit` (staff actions and sign-ins).
+
+## Develop, test, deploy
+
+```bash
+node --test test/api.test.js          # server tests against an in-memory database
+NODE_PATH=$(npm root -g) node test/ui.js /tmp/shots   # browser run + screenshots
+clasp push                            # updates @HEAD only — players are unaffected
+clasp create-version "v0.5.0"
+clasp update-deployment AKfycbzRrwHv… -V <version> -d "v0.5.0"   # same URL, new code
+```
+
+**Rollback:** point the live deployment back at the previous version number
+(v0.4 = version 4): `clasp update-deployment AKfycbzRrwHv… -V 4`. Git tag `v0.4-baseline` holds the v0.4 source.
+
+## Security model (prototype)
+
+- Players: authenticated only by their private link token; they can read and write only their own check-in for today.
+- Staff: email + password (salted, iterated SHA-256, stored in Script Properties, never in the sheet);
+  12-hour sessions stored as hashes; 5 failed sign-ins lock an email for 15 minutes; owner can add/remove staff and sign out all devices.
+- First run: the owner account is created with a one-time code written into the `Settings` sheet (row "Staff setup code"), which only spreadsheet editors can see.
+- Player-entered text is HTML-escaped in the dashboard and formula-escaped in the sheet.
+- Anyone with edit access to the spreadsheet or script can see all data — keep both shared with staff only.

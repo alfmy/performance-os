@@ -1,0 +1,98 @@
+/**
+ * Player check-in API. Players are identified only by their private link token.
+ * Public functions here return ONLY the calling player's own state.
+ */
+
+function player_(token) {
+  if (typeof token !== 'string' || token.length < 8 || token.length > 200) throw Error('Invalid link');
+  const p = players_().find(x => x.active && x.token === token);
+  if (!p) throw Error('Invalid link');
+  return p;
+}
+
+function state_(p) {
+  const date = day_(), day = dayInfo_(date);
+  const w = wellbeingRows_().some(x => x.id === p.id && x.date === date);
+  const r = rpeRows_().some(x => x.id === p.id && x.date === date);
+  const base = { name: p.name, date: date, wellbeingDone: w, rpeDone: r, dayType: day.type, rpeStatus: day.rpe };
+  let s;
+  if (day.type === 'rest') s = { next: '', kind: 'rest', title: 'Rest day', message: 'No check-in needed today. Recover well.' };
+  else if (day.rpe === 'open' && !r) s = { next: 'rpe', kind: 'rpe', title: 'How hard was training?', message: 'Rate today\u2019s session from 1 to 10.' };
+  else if (!w) s = { next: 'wellness', kind: 'wellness', title: 'Morning check-in', message: 'Six quick questions. About 30 seconds.' };
+  else if (r) s = { next: '', kind: 'done', title: 'All done for today', message: 'Wellbeing and RPE received. Thank you.' };
+  else if (day.rpe === 'closed') s = { next: '', kind: 'done', title: 'All done for today', message: 'Wellbeing received. RPE is closed for today.' };
+  else s = { next: '', kind: 'waiting', title: 'Wellbeing received', message: 'Your RPE question will appear here after training.' };
+  return Object.assign(base, s);
+}
+
+/** Public: current questionnaire for this player. */
+function checkinState(token) {
+  return state_(player_(token));
+}
+
+function validateWellness_(d) {
+  const score = x => Number.isInteger(x) && x >= 1 && x <= 5;
+  const yn = x => x === 'Yes' || x === 'No';
+  ['loc1', 'loc2', 'notes'].forEach(k => { if (d[k] === undefined || d[k] === null) d[k] = ''; });
+  if (
+    !score(d.sleep) || !score(d.fatigue) ||
+    typeof d.hours !== 'number' || !isFinite(d.hours) || d.hours < 0 || d.hours > 24 || (d.hours * 2) % 1 !== 0 ||
+    !yn(d.stress) || !yn(d.pain) || !yn(d.ready) ||
+    [d.loc1, d.loc2, d.notes].some(x => typeof x !== 'string' || x.length > 500) ||
+    (d.pain === 'Yes' && !d.loc1.trim())
+  ) throw Error('Please answer every question.');
+}
+
+/**
+ * Public: record a submission. Idempotent — if the entry already exists
+ * (e.g. the first attempt saved but the phone lost the response), the player
+ * is told it was received rather than shown an error.
+ */
+function submitCheckin(token, d) {
+  const p = player_(token);
+  if (!d || (d.type !== 'wellness' && d.type !== 'rpe')) throw Error('Unknown questionnaire. Please refresh.');
+  if (d.type === 'wellness') validateWellness_(d);
+  else if (!Number.isInteger(d.rpe) || d.rpe < 1 || d.rpe > 10) throw Error('Choose a score from 1 to 10.');
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) throw Error('Lots of check-ins right now. Please tap submit again.');
+  let duplicate = false;
+  try {
+    const now = new Date(), date = day_(now), day = dayInfo_(date);
+    if (d.type === 'wellness') {
+      if (wellbeingRows_().some(x => x.id === p.id && x.date === date)) duplicate = true;
+      else {
+        if (day.type === 'rest') throw Error('Rest day \u2014 no check-in needed today.');
+        sheet_(SHEETS.wellbeing).appendRow([
+          now, date, p.id, d.sleep, d.hours, d.stress, d.pain,
+          d.pain === 'Yes' ? safeText_(d.loc1.trim()) : '',
+          d.pain === 'Yes' ? safeText_(d.loc2.trim()) : '',
+          d.fatigue, d.ready, safeText_(d.notes.trim())
+        ]);
+      }
+    } else {
+      if (rpeRows_().some(x => x.id === p.id && x.date === date)) duplicate = true;
+      else {
+        if (day.type === 'rest' || day.rpe !== 'open') throw Error(day.rpe === 'closed' ? 'RPE is closed for today.' : 'RPE isn\u2019t open yet. It appears after training.');
+        const t = sheet_(SHEETS.rpe);
+        if (t.getRange(1, 1, 1, 4).getValues()[0].join('|') !== 'Timestamp|Date|ID|RPE') throw Error('RPE database upgrade required');
+        t.appendRow([now, date, p.id, d.rpe]);
+      }
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+
+  // Keep the legacy sheet view current, but never let it affect the player's result.
+  if (!duplicate) { try { refreshDashboard_(); } catch (e) { console.error('overview refresh', e); } }
+
+  const label = d.type === 'rpe' ? 'RPE' : 'Wellbeing';
+  return {
+    ok: true,
+    duplicate: duplicate,
+    message: duplicate ? label + ' was already received \u2014 you\u2019re all set.' : label + ' received.',
+    time: Utilities.formatDate(new Date(), tz_(), 'HH:mm'),
+    state: state_(p)
+  };
+}
