@@ -86,7 +86,7 @@ function render(){
   const d = S.data, s = d.summary;
   const dayLabel = d.isToday ? 'Today' : fmtDay(d.date, {weekday:'long'});
   app.innerHTML =
-    '<header class="top"><div class="top-in">'
+    '<header class="top club-band"><div class="top-in">'
     + '<div class="logo"><i class="mark"></i>' + esc(BRAND.club) + ' <small>' + esc(BRAND.app) + '</small></div>'
     + '<div class="datenav" role="group" aria-label="Date">'
       + '<button type="button" id="prev" aria-label="Previous day" data-tip="Previous day">\u2039</button>'
