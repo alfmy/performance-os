@@ -290,7 +290,11 @@ test('planning: wellness opens and closes at planned times; RPE still ends it; s
     assert.throws(() => g.call('submitCheckin', tok(1), W), /opens at 07:00/);
     assert.match(g.call('getDashboard', S, '').day.wellness, /not_open/);
   });
-  withNow(g, '07:00', () => { assert.equal(g.call('checkinState', tok(1)).next, 'wellness'); assert.equal(g.call('submitCheckin', tok(1), W).ok, true); });
+  withNow(g, '07:00', () => {
+    assert.equal(g.call('checkinState', tok(1)).next, 'wellness'); assert.equal(g.call('submitCheckin', tok(1), W).ok, true);
+    // the finish screen tells the player when the next step comes
+    assert.match(g.call('checkinState', tok(1)).message, /opens here at 12:30/);
+  });
   withNow(g, '10:30', () => {
     const st = g.call('checkinState', tok(2));
     assert.equal(st.next, ''); assert.match(st.title, /closed/);
