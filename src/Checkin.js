@@ -18,8 +18,10 @@ function state_(p) {
   let s;
   if (day.type === 'rest') s = { next: '', kind: 'rest', title: 'Rest day', message: 'No check-in needed today. Recover well.' };
   else if (day.rpe === 'open' && !r) s = { next: 'rpe', kind: 'rpe', title: 'How hard was training?', message: 'Rate today\u2019s session from 1 to 10.' };
-  else if (!w) s = { next: 'wellness', kind: 'wellness', title: 'Morning check-in', message: 'Six quick questions. About 30 seconds.' };
-  else if (r) s = { next: '', kind: 'done', title: 'All done for today', message: 'Wellbeing and RPE received. Thank you.' };
+  // Once staff release RPE, the morning questionnaire is over for the day.
+  else if (!w && day.rpe === 'not_released') s = { next: 'wellness', kind: 'wellness', title: 'Morning check-in', message: 'Six quick questions. About 30 seconds.' };
+  else if (r) s = { next: '', kind: 'done', title: 'All done for today', message: w ? 'Wellbeing and RPE received. Thank you.' : 'RPE received. Thank you.' };
+  else if (!w && day.rpe === 'closed') s = { next: '', kind: 'done', title: 'Nothing more today', message: 'Today\u2019s check-ins are closed.' };
   else if (day.rpe === 'closed') s = { next: '', kind: 'done', title: 'All done for today', message: 'Wellbeing received. RPE is closed for today.' };
   else s = { next: '', kind: 'waiting', title: 'Wellbeing received', message: 'Your RPE question will appear here after training.' };
   return Object.assign(base, s);
@@ -63,6 +65,7 @@ function submitCheckin(token, d) {
       if (wellbeingRows_().some(x => x.id === p.id && x.date === date)) duplicate = true;
       else {
         if (day.type === 'rest') throw Error('Rest day \u2014 no check-in needed today.');
+        if (day.rpe !== 'not_released') throw Error('The morning check-in has closed for today.');
         sheet_(SHEETS.wellbeing).appendRow([
           now, date, p.id, d.sleep, d.hours, d.stress, d.pain,
           d.pain === 'Yes' ? safeText_(d.loc1.trim()) : '',

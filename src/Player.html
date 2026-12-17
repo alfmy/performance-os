@@ -76,6 +76,7 @@ const ICON = {
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
   x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>'
 };
+const clean = m => String(m || '').replace(/^(Exception|Error):\s*/, '');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const Q = [
@@ -115,7 +116,7 @@ function renderStatus(receipt){
   const icon = s.kind==='rest' ? ICON.moon : s.kind==='waiting' ? ICON.clock : ICON.check;
   const cls = s.kind==='done' ? 'good' : 'wait';
   let extra = '<div class="receipt">'
-    + '<div><span>Wellbeing</span><span>'+(s.dayType==='rest'?'Not needed':s.wellbeingDone?'\u2713 Received':'Not yet')+'</span></div>'
+    + '<div><span>Wellbeing</span><span>'+(s.dayType==='rest'?'Not needed':s.wellbeingDone?'\u2713 Received':s.rpeStatus!=='not_released'?'Missed':'Not yet')+'</span></div>'
     + '<div><span>RPE</span><span>'+(s.rpeDone?'\u2713 Received':s.dayType==='rest'?'Not needed':s.rpeStatus==='closed'?'Closed':'After training')+'</span></div></div>';
   $('view').innerHTML = (receipt ? '' : '<h1 class="hello">Hi '+esc(s.name)+'</h1>') + stateCard(cls, icon, receipt || s.title, s.message, extra);
 }
@@ -220,7 +221,7 @@ $('send').onclick = () => {
           setBusy(false);
           const saved = type === 'rpe' ? s.rpeDone : s.wellbeingDone;
           if (saved) done(s, label + ' received');
-          else showErr((err && err.message) || 'Couldn\u2019t send. Check your connection and tap Submit again.');
+          else showErr(clean(err && err.message) || 'Couldn\u2019t send. Check your connection and tap Submit again.');
         })
         .withFailureHandler(() => { setBusy(false); showErr('No connection. Your answers are still here \u2014 tap Submit again.'); })
         .checkinState(token);
