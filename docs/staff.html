@@ -229,7 +229,7 @@ td.name{font-weight:620}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.6.0"};</script>
+<script>const BOOT = {"version":"0.6.1"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -704,7 +704,7 @@ function openSettings(){
   const owner = S.user.role === 'owner';
   dr.innerHTML = '<div class="dr-h"><h2>Settings</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b">'
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>' + esc(S.user.name) + '</h3><p class="muted small">' + esc(S.user.email) + ' \u00b7 ' + (owner ? 'Owner' : 'Staff') + '</p></div><button class="btn secondary sm" id="logout">Sign out</button></div></div>'
-    + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3>Player links ' + tip('Each link is private to one player: anyone with it can submit as that player. Share it only with them.') + '</h3><button class="btn sm" id="loadLinks">Show links</button></div><div class="list" id="links"><p class="muted small">Links are hidden until you ask for them.</p></div></div>'
+    + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px"><h3>Players ' + tip('Each player has a private link: anyone with it can submit as that player. If a link is shared by mistake, use Reset link \u2014 the old one stops working.') + '</h3><button class="btn sm" id="loadLinks">Manage players</button></div><div class="list" id="links"><p class="muted small">Add players, switch them off, and copy or reset their links.</p></div></div>'
     + (owner ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Staff access</h3><div class="list" id="staff"><span class="spinner"></span></div>'
       + '<form id="addStaff" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sName" placeholder="Name"><input class="field" id="sEmail" type="email" placeholder="Email" required></div><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="off"><button class="btn sm" style="margin-top:10px">Add staff member</button><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
@@ -715,14 +715,23 @@ function openSettings(){
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = closeOverlay; $('drClose').onclick = closeOverlay;
   $('logout').onclick = () => { api('staffLogout', S.session).finally(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
-  $('loadLinks').onclick = () => {
-    $('links').innerHTML = '<span class="spinner"></span>';
-    api('getPlayerLinks', S.session).then(ls => {
-      $('links').innerHTML = '<div class="li"><span class="muted small">' + ls.length + ' active players</span><button class="btn secondary sm" id="copyAll">Copy all</button></div>' + ls.map((l, i) => '<div class="li"><span>' + esc(l.name) + '</span><button class="btn ghost sm" data-copy="' + i + '">Copy link</button></div>').join('');
-      $('links').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(ls[b.dataset.copy].url, 'Link copied for ' + ls[b.dataset.copy].name));
-      $('copyAll').onclick = () => copy(ls.map(l => l.name + '\t' + l.url).join('\n'), 'All links copied');
-    }).catch(e => $('links').textContent = e.message);
-  };
+  $('loadLinks').onclick = () => { $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => $('links').textContent = e.message); };
+  function showPlayers(ps){
+    const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
+    const row = p => '<div class="li"><span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
+      + (p.active ? '<button class="btn ghost sm" data-copy="' + esc(p.id) + '">Copy link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
+                  : '<button class="btn ghost sm" data-on="' + esc(p.id) + '">Switch on</button>') + '</div>';
+    $('links').innerHTML = '<form id="addP" style="display:flex;gap:8px;margin:6px 0 10px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'
+      + '<div class="li"><span class="muted small">' + act.length + ' active' + (off.length ? ' \u00b7 ' + off.length + ' switched off' : '') + '</span><button class="btn secondary sm" id="copyAll">Copy all links</button></div>'
+      + act.map(row).join('') + off.map(row).join('');
+    const byId = id => ps.find(p => p.id === id);
+    $('addP').onsubmit = ev => { ev.preventDefault(); const n = $('pName').value; api('addPlayer', S.session, n).then(l => { showPlayers(l); toast(n.trim() + ' added \u2014 copy their link to send it'); }).catch(e => toast(e.message, true)); };
+    $('links').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(byId(b.dataset.copy).url, 'Link copied for ' + byId(b.dataset.copy).name));
+    $('links').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const p = byId(b.dataset.reset); if (confirm('Give ' + p.name + ' a new link? Their current link stops working straight away.')) api('resetPlayerLink', S.session, p.id).then(l => { showPlayers(l); const np = l.find(x => x.id === p.id); copy(np.url, 'New link copied for ' + p.name); }); });
+    $('links').querySelectorAll('[data-off]').forEach(b => b.onclick = () => { const p = byId(b.dataset.off); if (confirm('Switch off ' + p.name + '? They leave the dashboard and their link stops working. Their history is kept.')) api('updatePlayer', S.session, p.id, {active: false}).then(l => { showPlayers(l); toast(p.name + ' switched off'); }); });
+    $('links').querySelectorAll('[data-on]').forEach(b => b.onclick = () => { const p = byId(b.dataset.on); api('updatePlayer', S.session, p.id, {active: true}).then(l => { showPlayers(l); toast(p.name + ' switched on'); }); });
+    $('copyAll').onclick = () => copy(act.map(p => p.name + '\t' + p.url).join('\n'), 'All links copied');
+  }
   $('pwForm').onsubmit = ev => { ev.preventDefault(); api('changePassword', S.session, $('pw0').value, $('pw1').value).then(() => { toast('Password updated'); $('pwForm').reset(); $('pwErr').textContent = ''; }).catch(e => $('pwErr').textContent = e.message); };
   if (owner) {
     const showStaff = l => { $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>') + '</div>').join('');

@@ -75,6 +75,14 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   await sp.waitForTimeout(800);
   const hint = await sp.textContent('.controls');
   await sp.screenshot({ path: path.join(OUT, 'web-03-dashboard.png') });
+  await sp.click('#settingsBtn');
+  await sp.click('#loadLinks');
+  await sp.waitForSelector('#addP', { timeout: 8000 });
+  await sp.fill('#pName', 'Player 23');
+  await sp.click('#addP button');
+  await sp.waitForFunction(() => /23 active/.test(document.getElementById('links').innerText), null, { timeout: 8000 });
+  await sp.waitForTimeout(300);
+  await sp.screenshot({ path: path.join(OUT, 'web-04-players.png') });
   await b.close(); srv.close();
 
   console.log({ remembered, fresh, hint: hint.replace(/\s+/g, ' ').trim(), calls: [...new Set(calls)].join(',') });

@@ -70,6 +70,7 @@ function create(seed) {
     Utilities: {
       formatDate: (d, tz, p) => fmt(d, tz, p),
       getUuid: () => crypto.randomUUID(),
+      base64EncodeWebSafe: b => Buffer.from(b.map(x => x & 255)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, s) => [...crypto.createHash('sha256').update(String(s), 'utf8').digest()].map(b => b > 127 ? b - 256 : b)
     },
