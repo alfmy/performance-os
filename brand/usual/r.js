@@ -1,0 +1,3 @@
+const { chromium } = require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
+const srv=http.createServer((q,r)=>{const f=path.join(__dirname,decodeURIComponent(q.url.split('?')[0]));fs.readFile(f,(e,d)=>{r.writeHead(e?404:200,{'Content-Type':f.endsWith('.svg')?'image/svg+xml':'text/html'});r.end(d)})}).listen(8799,async()=>{
+const b=await chromium.launch();const p=await b.newPage({viewport:{width:2400,height:1000}});await p.goto('http://localhost:8799/'+process.argv[2]);await p.waitForSelector('[data-ready]');await p.waitForTimeout(300);await p.screenshot({path:process.argv[3],fullPage:true});await b.close();srv.close()});

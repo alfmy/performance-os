@@ -1,0 +1,206 @@
+{
+  "tiles": [
+    {
+      "key": "lockup",
+      "kind": "made",
+      "flat": 0.821,
+      "grain": 0.21,
+      "light": 84.2,
+      "palette": 1,
+      "mean": [
+        188,
+        225,
+        49
+      ],
+      "file": "board/lockup.png",
+      "verdict": [
+        "no grain"
+      ]
+    },
+    {
+      "key": "symbol",
+      "kind": "made",
+      "flat": 0.799,
+      "grain": 0.54,
+      "light": 94.3,
+      "palette": 1,
+      "mean": [
+        195,
+        232,
+        51
+      ],
+      "file": "board/symbol.png",
+      "verdict": []
+    },
+    {
+      "key": "silhouette",
+      "kind": "made",
+      "flat": 0.937,
+      "grain": 0.36,
+      "light": 70.9,
+      "palette": 1,
+      "mean": [
+        236,
+        239,
+        228
+      ],
+      "file": "board/silhouette.png",
+      "verdict": []
+    },
+    {
+      "key": "crop",
+      "kind": "made",
+      "flat": 0.536,
+      "grain": 0.91,
+      "light": 212.3,
+      "palette": 1,
+      "mean": [
+        96,
+        114,
+        33
+      ],
+      "file": "board/crop.png",
+      "verdict": []
+    },
+    {
+      "key": "palette",
+      "kind": "made",
+      "flat": 0.88,
+      "grain": 0.02,
+      "light": 228.9,
+      "palette": 1,
+      "mean": [
+        153,
+        161,
+        120
+      ],
+      "file": "board/palette.png",
+      "verdict": []
+    },
+    {
+      "key": "gradients",
+      "kind": "made",
+      "flat": 0.647,
+      "grain": 0.89,
+      "light": 196.1,
+      "palette": 1,
+      "mean": [
+        52,
+        62,
+        20
+      ],
+      "file": "board/gradients.png",
+      "verdict": []
+    },
+    {
+      "key": "type",
+      "kind": "made",
+      "flat": 0.953,
+      "grain": 0,
+      "light": 181.6,
+      "palette": null,
+      "mean": [
+        220,
+        223,
+        213
+      ],
+      "file": "board/type.png",
+      "verdict": []
+    },
+    {
+      "key": "visual0",
+      "kind": "tile",
+      "flat": 0.232,
+      "grain": 2.21,
+      "light": 157.2,
+      "palette": 1,
+      "mean": [
+        97,
+        105,
+        60
+      ],
+      "file": "tiles/first-session.png",
+      "verdict": []
+    },
+    {
+      "key": "visual1",
+      "kind": "tile",
+      "flat": 0.933,
+      "grain": 0.34,
+      "light": 77.8,
+      "palette": 1,
+      "mean": [
+        235,
+        238,
+        226
+      ],
+      "file": "tiles/window.png",
+      "verdict": []
+    },
+    {
+      "key": "app0",
+      "kind": "tile",
+      "flat": 0.384,
+      "grain": 0.36,
+      "light": 128.1,
+      "palette": 0.988,
+      "mean": [
+        190,
+        205,
+        136
+      ],
+      "file": "tiles/checkin.png",
+      "verdict": []
+    },
+    {
+      "key": "app1",
+      "kind": "tile",
+      "flat": 0.642,
+      "grain": 0.05,
+      "light": 183.7,
+      "palette": 1,
+      "mean": [
+        216,
+        219,
+        209
+      ],
+      "file": "tiles/dashboard.png",
+      "verdict": [
+        "no grain"
+      ]
+    },
+    {
+      "key": "app2",
+      "kind": "tile",
+      "flat": 0.271,
+      "grain": 1.98,
+      "light": 95.1,
+      "palette": 1,
+      "mean": [
+        48,
+        54,
+        30
+      ],
+      "file": "tiles/home.png",
+      "verdict": []
+    },
+    {
+      "key": "app3",
+      "kind": "tile",
+      "flat": 0.475,
+      "grain": 0.13,
+      "light": 210.1,
+      "palette": 0.712,
+      "mean": [
+        107,
+        106,
+        92
+      ],
+      "file": "tiles/skins.png",
+      "verdict": [
+        "no grain"
+      ]
+    }
+  ],
+  "notes": []
+}
