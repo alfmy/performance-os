@@ -24,7 +24,7 @@ Google Apps Script web app; Google Sheets is the database.
 | `Checkin.js` | Player API (`checkinState`, `submitCheckin`) — idempotent |
 | `Auth.js` | Practitioner accounts, sessions, rate limiting |
 | `Analytics.js` | Flags, baselines, squad series, player profiles (pure functions) |
-| `Staff.js` | Practitioner API — every function calls `requireStaff_` first |
+| `StaffApi.js` | Practitioner API — every function calls `requireStaff_` first |
 | `Main.js` | `doGet` router |
 | `Legacy.js` | Sheet menu, Daily Overview / Historical Trends sheets, daily email |
 | `Player.html`, `Staff.html`, `StaffApp.html`, `Styles.html` | UI |
