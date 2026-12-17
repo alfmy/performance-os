@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../kit.css">
+<style>body{margin:0;width:1600px;height:900px;overflow:hidden;font-family:var(--font-text);color:var(--tunnel)}
+.win{position:absolute;left:150px;top:96px;width:1300px;height:880px;border-radius:22px;background:var(--chalk);overflow:hidden}
+.hd{height:74px;background:var(--gradient-floodlight);display:flex;align-items:center;padding:0 30px;gap:18px;color:#f4f7ee}
+.hd img{height:34px}.hd .sp{margin-left:auto;font:600 15px var(--font-text);opacity:.85}
+.hd .pill{background:#ffffff1f;border-radius:999px;padding:8px 16px;font:600 14px var(--font-text)}
+.bd{padding:30px 36px}
+h1{font:800 44px/1 var(--font-display);letter-spacing:-.03em;margin:0}h1 span{color:#7a7f6c;font-weight:800}
+.sum{font-size:18px;color:#4b5040;margin:10px 0 24px}.sum b{color:var(--tunnel)}
+table{border-collapse:separate;border-spacing:5px 0}
+td{width:52px;height:46px;text-align:center;font:600 15px var(--font-text);font-variant-numeric:tabular-nums;vertical-align:top;padding:0}
+td i{display:block;height:34px;line-height:34px;border-radius:8px;background:#e6e9dd;font-style:normal}
+td.b i{background:var(--below);margin-top:10px}
+td.n{width:190px;text-align:left;font:600 17px var(--font-text);padding-top:7px}
+td.n s{display:inline-block;width:30px;color:#8a8f7c;text-decoration:none}
+th{font:600 12px var(--font-text);color:#7a7f6c;padding-bottom:8px;letter-spacing:.04em}
+.key{display:flex;gap:22px;align-items:center;margin-top:18px;font-size:15px;color:#4b5040}
+.key i{display:inline-block;width:26px;height:16px;border-radius:5px;vertical-align:-3px;margin-right:7px}
+.side{position:absolute;right:36px;top:104px;width:330px}
+.flag{background:#fff;border-radius:16px;padding:16px 18px;margin-bottom:12px;box-shadow:0 1px 2px #0001}
+.flag b{font:800 19px var(--font-display);letter-spacing:-.02em}.flag p{margin:6px 0 0;font-size:15px;color:#4b5040}
+.tag{display:inline-block;background:var(--below);border-radius:6px;padding:2px 8px;font:600 12px var(--font-text);margin-left:8px;vertical-align:3px}
+</style></head><body class="tile lit grain" style="background:#dfe3d3">
+<div class="win float"><div class="hd"><img src="../logo/reversed.svg"><span class="sp">Thursday 17 December</span><span class="pill">Plan</span><span class="pill">Settings</span></div>
+<div class="bd"><h1>This morning <span>· 21 of 22 in</span></h1><p class="sum"><b>3 below usual.</b> Speak to them before training.</p>
+<table id="t"></table>
+<div class="key"><span><i style="background:#e6e9dd"></i>Their usual</span><span><i style="background:var(--below)"></i>Below usual: the cell drops</span></div></div>
+<div class="side"><div class="flag"><b>Player 09</b><span class="tag">Below usual</span><p>Sleep 2 of 5. Usual for him: 4.<br>Speak to him before training.</p></div>
+<div class="flag"><b>Player 05</b><span class="tag">Below usual</span><p>Fatigue 2 of 5, three days running.</p></div>
+<div class="flag" style="opacity:.6"><b>Player 18</b><p>Seen by physio, 08:42. Modified session.</p></div></div></div>
+<script>
+const names=['Player 09','Player 05','Player 18','Player 19','Player 20','Player 15','Player 01','Player 02','Player 03','Player 04'];
+const nums=[4,8,23,10,14,6,1,2,3,5];const days=['FR','SA','SU','MO','TU','WE','TH'];
+let s=5;const r=()=>(s=(s*9301+49297)%233280)/233280;
+let h='<tr><th></th>'+days.map(d=>'<th>'+d+'</th>').join('')+'</tr>';
+names.forEach((n,p)=>{const base=17+Math.round(r()*4);h+='<tr><td class="n"><s>'+nums[p]+'</s>'+n+'</td>';
+ days.forEach((d,i)=>{let dev=r()<.08?-1:0; if(p<3&&i>3)dev=-2; const v=base+dev*2; h+='<td class="'+(dev<0?'b':'')+'"><i>'+v+'</i></td>'});h+='</tr>'});
+document.getElementById('t').innerHTML=h;
+</script></body></html>

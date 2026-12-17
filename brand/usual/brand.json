@@ -1,0 +1,443 @@
+{
+  "name": "Usual",
+  "descriptor": "Daily wellbeing and RPE for football squads",
+  "place": "Built at a professional football club in the Netherlands; for any club",
+  "lang": "en",
+  "seed": 3107,
+  "strategy": {
+    "audience": "Performance staff at professional football clubs (sports scientists, S&C coaches, physios) who need 25 to 30 players' wellbeing and RPE every day before training, and the players who answer on their phones in the dressing room.",
+    "category": "athlete wellness and RPE monitoring",
+    "competitors": [
+      {
+        "name": "Teamworks (Smartabase)",
+        "colour": "#1A6AFF",
+        "look": "bright corporate blue, enterprise AMS for many sports",
+        "source": "https://brandfetch.com/armssoftware.com (third-party listing; teamworks.com could not be read from this session)"
+      },
+      {
+        "name": "KINEXON Sports",
+        "colour": "#00A7E3",
+        "look": "cyan and blue graded backgrounds, sensor and tracking hardware",
+        "source": "https://www.kinexon.com/industries/kinexon-sports (page CSS)"
+      },
+      {
+        "name": "Google Forms + Sheets (what clubs build themselves)",
+        "colour": "#673AB7",
+        "look": "the default purple form theme, a spreadsheet behind it",
+        "source": "Google Forms default theme (Material Deep Purple 500); not read from a site in this session"
+      },
+      {
+        "name": "Excel workbook (the other do-it-yourself route)",
+        "colour": "#217346",
+        "look": "green grid, conditional formatting",
+        "source": "Microsoft Excel brand green; not read from a site in this session"
+      }
+    ],
+    "onliness": "The only wellness check-in that judges each player only against their own usual, in about thirty seconds, with the data kept in the club's own Google account.",
+    "idea": "Each player against their own usual.",
+    "personality": [
+      "quick, not shallow",
+      "plain-spoken, not dumbed-down",
+      "calm, not cold"
+    ],
+    "proof": [
+      "Six questions plus sleep hours; the app tells players 'About 30 seconds' (in the live app)",
+      "Flags compare each answer with the same player's previous 28 days (in the code)",
+      "Installs from a personal link to the home screen; no app store (in the live app)",
+      "Data stays in the club's own Google Sheet (in the architecture)",
+      "Built and in daily use by a practitioner at Go Ahead Eagles (given by the owner)"
+    ],
+    "promise": "You see who has changed this morning, not who is simply different."
+  },
+  "logo": {
+    "type": "symbol+wordmark",
+    "idea": "The usual is a line. Two days sit on it; today dropped below it. The wordmark does the same: 'Usua' sits on the line, the l steps down.",
+    "symbolIdea": "Two rounded cells resting above a bar and a third cell dropped below it, on a 64 grid: three 17x18 rounded rectangles and one 56x6.5 bar. The bar is the player's usual, the dropped cell is today.",
+    "custom": "Golos Text ExtraBold outlined at -25 tracking; a bar welded under 'Usua' as the usual line, and the l sliced off and lowered 30 units so its foot lands level with the bar: the one letter that stepped off the line.",
+    "files": {
+      "primary": "logo/primary.svg",
+      "mono": "logo/mono.svg",
+      "reversed": "logo/reversed.svg",
+      "favicon": "logo/favicon.svg",
+      "symbol": "logo/symbol.svg"
+    },
+    "clearspace": "the width of one cell of the symbol on every side",
+    "minSize": 72,
+    "never": [
+      "straighten the l back onto the baseline",
+      "put the dropped cell above the line",
+      "set the logo on a club colour without the Chalk or Tunnel plate",
+      "recolour the cells separately"
+    ]
+  },
+  "colour": {
+    "palette": [
+      {
+        "name": "Bib",
+        "hex": "#C8F031",
+        "role": "brand",
+        "share": 20,
+        "use": "the symbol plate, the app icon, the one thing on a surface that should be seen first"
+      },
+      {
+        "name": "Tunnel",
+        "hex": "#0D1202",
+        "role": "ink",
+        "share": 30,
+        "use": "type, dark plates, the dashboard header"
+      },
+      {
+        "name": "Chalk",
+        "hex": "#F4F7EE",
+        "role": "ground",
+        "share": 40,
+        "use": "pages, the player check-in, print"
+      },
+      {
+        "name": "Below",
+        "hex": "#D0B4FF",
+        "role": "accent",
+        "share": 6,
+        "use": "only for 'below usual': the dropped cell in charts, the below-usual flag, the one marked player"
+      },
+      {
+        "name": "Turf",
+        "hex": "#344100",
+        "role": "support",
+        "share": 4,
+        "use": "deep plates and the shadow side of Bib gradients"
+      }
+    ],
+    "pairs": [
+      {
+        "fg": "#0D1202",
+        "bg": "#F4F7EE",
+        "use": "text"
+      },
+      {
+        "fg": "#0D1202",
+        "bg": "#C8F031",
+        "use": "text"
+      },
+      {
+        "fg": "#F4F7EE",
+        "bg": "#0D1202",
+        "use": "text"
+      },
+      {
+        "fg": "#C8F031",
+        "bg": "#0D1202",
+        "use": "text"
+      },
+      {
+        "fg": "#0D1202",
+        "bg": "#D0B4FF",
+        "use": "text"
+      },
+      {
+        "fg": "#C8F031",
+        "bg": "#344100",
+        "use": "large"
+      }
+    ]
+  },
+  "type": {
+    "display": {
+      "family": "Golos Text",
+      "weight": 800,
+      "licence": "OFL-1.1",
+      "files": [
+        "fonts/golos-text-800.ttf"
+      ],
+      "tracking": "-0.025em",
+      "chosenFrom": [
+        "Golos Text",
+        "Zain",
+        "Lineal",
+        "Chiron GoRound TC",
+        "LandUI Pro",
+        "Tomorrow",
+        "Kecal",
+        "Overpass",
+        "Pitagon Sans Text",
+        "Rethink Sans"
+      ],
+      "why": "Its U is square-shouldered and its a and l are plain and upright, so the stepped-down l reads as a decision and not as a quirk of the face; heavy enough to sit beside the solid cells."
+    },
+    "text": {
+      "family": "Golos Text",
+      "weight": 400,
+      "licence": "OFL-1.1",
+      "files": [
+        "fonts/golos-text-400.ttf",
+        "fonts/golos-text-600.ttf"
+      ]
+    },
+    "sample": "Each player against their own usual."
+  },
+  "gradients": [
+    {
+      "name": "Bib",
+      "type": "linear",
+      "angle": 180,
+      "stops": [
+        {
+          "hex": "#E0F6AC",
+          "at": 0
+        },
+        {
+          "hex": "#C8F031",
+          "at": 45
+        },
+        {
+          "hex": "#91B100",
+          "at": 100
+        }
+      ],
+      "grain": 0.28,
+      "use": "the cover, the poster ground, the app icon plate"
+    },
+    {
+      "name": "Floodlight",
+      "type": "radial",
+      "centre": [
+        28,
+        18
+      ],
+      "stops": [
+        {
+          "hex": "#344100",
+          "at": 0
+        },
+        {
+          "hex": "#0D1202",
+          "at": 72
+        }
+      ],
+      "grain": 0.32,
+      "use": "every dark plate: the dashboard header, the reversed logo"
+    },
+    {
+      "name": "First session",
+      "type": "mesh",
+      "base": "#0D1202",
+      "points": [
+        {
+          "hex": "#C8F031",
+          "x": 24,
+          "y": 30,
+          "size": 52
+        },
+        {
+          "hex": "#D0B4FF",
+          "x": 82,
+          "y": 78,
+          "size": 46
+        }
+      ],
+      "grain": 0.3,
+      "use": "the key visual, launch slides, the staff login"
+    }
+  ],
+  "element": {
+    "name": "The step",
+    "what": "A row of cells resting on a line, with the one that changed dropped below it. It is the symbol opened out into a row.",
+    "rule": "One step per surface, and the dropped cell always marks something real: the player who changed, today's number, the unanswered question. Never decorative, never more than one dropped cell.",
+    "file": "element/step.svg"
+  },
+  "voice": {
+    "tagline": "Each player against their own usual.",
+    "principles": [
+      {
+        "we": "Plain numbers",
+        "not": "Scores without context or sports-science jargon",
+        "example": "Sleep 2 of 5. Usual for him: 4."
+      },
+      {
+        "we": "Quick",
+        "not": "A survey",
+        "example": "Six questions. About thirty seconds."
+      },
+      {
+        "we": "Calm",
+        "not": "Alarm bells for every dip",
+        "example": "Nobody below usual this morning."
+      }
+    ],
+    "lines": {
+      "headline": "Each player against their own usual.",
+      "about": "Usual is a thirty-second morning check-in for football squads. Every answer is compared with that player's own last four weeks, so staff see who has changed, not who is simply different.",
+      "button": "Submit",
+      "closed": "The morning check-in has closed for today.",
+      "phone": "Three below usual. Speak to them before training."
+    },
+    "words": {
+      "use": [
+        "usual",
+        "below usual",
+        "this morning",
+        "speak to",
+        "check-in"
+      ],
+      "never": [
+        "readiness score",
+        "AI",
+        "solution",
+        "optimise",
+        "elevate"
+      ]
+    }
+  },
+  "imagery": {
+    "idea": "Early morning at the training ground: real kit, cold first light, phones in hands. Bib lime is the only saturated colour in any frame.",
+    "rule": "Documentary, one subject, everyone seen from behind or the side; Bib appears once per picture on a real thing (a bib, a cone, a peg); the place picture is in natural colour with one lime bib as its only saturated colour.",
+    "model": "manual:chatgpt",
+    "style": "35mm documentary photograph, overcast early-morning light from the upper left, soft long shadows, cool neutral grade with deep near-black shadows, matte surfaces, fine film grain, quiet and exact.",
+    "shots": [
+      {
+        "id": "symbol3d",
+        "kind": "symbol3d",
+        "subject": "The attached shape as one object of thick moulded matte rubber, like a boot stud, in lime, the three cells and the bar each with rounded edges and real thickness, standing upright on its lower edge, lit from the upper left, centred with wide room around it",
+        "ground": "near-black #0D1202",
+        "ratio": "16:9",
+        "ref": "logo/png/symbol.png"
+      },
+      {
+        "id": "pegs",
+        "kind": "world",
+        "subject": "A dressing-room wall with a row of football boots hanging by their laces from metal pegs at one height, and one pair hanging clearly lower than the rest, small in the lower third of the frame, the upper two thirds plain painted wall",
+        "ratio": "16:9",
+        "straight": true
+      },
+      {
+        "id": "bench",
+        "kind": "scene",
+        "subject": "One footballer in a dark training top seen from behind, sitting on a wooden dressing-room bench, looking down at a phone held in both hands, the rest of the room soft and empty, the left half of the frame quiet",
+        "ratio": "16:9"
+      },
+      {
+        "id": "session",
+        "kind": "world",
+        "subject": "A squad warming up on a training pitch at first light, small in a wide frame, seen from the side at a distance, feet on the grass, mist over the far side, the top third pale sky",
+        "ratio": "16:9"
+      },
+      {
+        "id": "ground",
+        "kind": "scene",
+        "subject": "The gate of a training ground at dawn, seen exactly front-on, a plain dark painted wall beside it with a blank rectangular metal sign plate, one lime training bib hung over the gate as the only saturated colour",
+        "ratio": "16:9",
+        "position": "50% 40%"
+      },
+      {
+        "id": "hands",
+        "kind": "scene",
+        "subject": "Close detail of two hands holding a phone with a blank dark screen, thumb above the screen, training top sleeve visible, shallow depth of field, no face",
+        "ratio": "1:1"
+      },
+      {
+        "id": "wall",
+        "kind": "scene",
+        "subject": "Two blank white A3 sheets taped flat side by side on a painted breeze-block dressing-room wall at eye height, seen exactly front-on, slightly wrinkled, with a light switch below",
+        "ratio": "16:9"
+      },
+      {
+        "id": "bib",
+        "kind": "object",
+        "subject": "One blank lime mesh training bib hanging flat and upright from a single metal peg, seen exactly front-on, centred, filling two thirds of the height",
+        "ground": "near-black #0D1202",
+        "ratio": "4:5"
+      },
+      {
+        "id": "kitbag",
+        "kind": "object",
+        "subject": "One blank black canvas kit bag standing upright on a concrete floor, seen exactly from the front, a plain flat side panel facing the camera, centred",
+        "ground": "pale grey #F4F7EE",
+        "ratio": "4:5"
+      },
+      {
+        "id": "laptop",
+        "kind": "object",
+        "subject": "An open laptop with a blank dark screen on a plain desk in a staff room, seen exactly front-on at screen height, a coffee cup to one side, window light from the left",
+        "ratio": "16:9"
+      }
+    ]
+  },
+  "visuals": [
+    {
+      "name": "First session",
+      "file": "tiles/first-session.png"
+    },
+    {
+      "name": "Window",
+      "file": "tiles/window.png"
+    }
+  ],
+  "applications": [
+    {
+      "name": "Player check-in, default and club skin",
+      "file": "tiles/checkin.html"
+    },
+    {
+      "name": "Staff dashboard",
+      "file": "tiles/dashboard.html"
+    },
+    {
+      "name": "Home screen",
+      "file": "tiles/home.html"
+    },
+    {
+      "name": "Club skins",
+      "file": "tiles/skins.html"
+    }
+  ],
+  "board": {
+    "layout": "bento",
+    "mat": "#E7EADF",
+    "tiles": [
+      "visual0",
+      "silhouette",
+      "lockup",
+      "app0",
+      "construction",
+      "app1",
+      "app2",
+      "app3",
+      "type"
+    ],
+    "rows": [
+      [
+        "visual0",
+        "lockup"
+      ],
+      [
+        "silhouette",
+        "app0"
+      ],
+      [
+        "app1"
+      ],
+      [
+        "app2",
+        "app3"
+      ],
+      [
+        "construction",
+        "type",
+        "gradients"
+      ]
+    ],
+    "lockupOn": "brand",
+    "silhouetteFill": "imagery/first-session-grad.png"
+  },
+  "assumed": [
+    "Kitman Labs and Catapult are left out of the colour comparison: their sites refuse automated visitors and their colours were not read, so they are not guessed.",
+    "The product is sold or shared beyond Go Ahead Eagles; each club's own colours and crest appear as a 'club skin' inside the app, the Usual identity frames it.",
+    "Name checked for obvious collisions only (no sports app or software named Usual found); no trademark search done."
+  ],
+  "review": {
+    "accepted": [
+      "app1 (dashboard) grain: the screen is a working staff dashboard; grain sits on the frame ground, the screen itself stays clean for legibility.",
+      "app3 (skins) grain: the club-skin cards are app screens and stay clean; grain is on the floodlight ground."
+    ]
+  }
+}

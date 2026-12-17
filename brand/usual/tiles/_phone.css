@@ -1,0 +1,19 @@
+.phone{position:absolute;width:380px;height:780px;border-radius:56px;background:#0D1202;padding:12px;box-sizing:border-box}
+.scr{width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--chalk);position:relative;font-family:var(--font-text);color:var(--tunnel)}
+.sb{display:flex;justify-content:space-between;padding:16px 28px 0;font:600 14px var(--font-text)}
+.pad{padding:18px 22px}
+.h{font:800 30px/1.08 var(--font-display);letter-spacing:-.025em;margin:6px 0 6px}
+.sub{font-size:15px;color:#4b5040}
+.card{background:#fff;border-radius:20px;padding:16px;margin-top:14px;box-shadow:0 1px 2px #0001}
+.q{font:600 16px var(--font-text);margin-bottom:10px}
+.opt{display:flex;align-items:center;gap:10px;border:1.5px solid #e3e6da;border-radius:14px;padding:10px 12px;margin-top:7px;font-size:15px}
+.opt i{width:24px;height:24px;border-radius:50%;background:#eef0e8;display:flex;align-items:center;justify-content:center;font:600 12px var(--font-text);font-style:normal}
+.opt.on{border-color:var(--sel);background:var(--selwash)}.opt.on i{background:var(--sel);color:var(--selink)}
+.step{display:flex;gap:5px;align-items:flex-start;position:relative;height:34px;margin:12px 0 4px}
+.step b{width:22px;height:13px;border-radius:4px;background:var(--tunnel)}.step b.e{background:#d9dccf}.step b.d{margin-top:20px;background:var(--sel)}
+.step:after{content:"";position:absolute;left:0;right:calc(100% - 162px);top:15.5px;height:3.5px;border-radius:2px;background:var(--tunnel)}
+.foot{position:absolute;left:0;right:0;bottom:0;padding:14px 22px 26px;background:#fffffff2;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e3e6da}
+.btn{background:var(--sel);color:var(--selink);border-radius:999px;padding:14px 26px;font:600 16px var(--font-text)}
+.club{display:flex;align-items:center;gap:10px;font:800 13px var(--font-display);letter-spacing:.08em;text-transform:uppercase}
+.crest{width:26px;height:26px;border-radius:7px}
+.pow{display:flex;align-items:center;gap:6px;font:600 11px var(--font-text);color:#6a6f5e}

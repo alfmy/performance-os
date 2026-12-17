@@ -1,0 +1,32 @@
+[
+  {
+    "family": "Golos Text",
+    "id": "golos-text",
+    "weight": 800,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "golos-text-800.ttf",
+    "woff2": "golos-text-800.woff2"
+  },
+  {
+    "family": "Golos Text",
+    "id": "golos-text",
+    "weight": 400,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "golos-text-400.ttf",
+    "woff2": "golos-text-400.woff2"
+  },
+  {
+    "family": "Golos Text",
+    "id": "golos-text",
+    "weight": 600,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "golos-text-600.ttf",
+    "woff2": "golos-text-600.woff2"
+  }
+]
