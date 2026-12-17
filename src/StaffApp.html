@@ -107,11 +107,12 @@ function render(){
     + kpis(d)
     + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today suggest action: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
-    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:16px 16px 4px"><h2>Squad</h2><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
+    + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
     + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section></div>'
-    + '<p class="tiny muted" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
+    + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
+  document.body.dataset.view = S.tab;
   bindDash();
   renderTable(); renderTrends();
   const hd = app.querySelector('.top'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight + 'px');
@@ -130,15 +131,15 @@ function tabs(d){
 function fitTable(){
   const t = $('tbl'); if (!t || !t.offsetParent) return;
   const top = t.getBoundingClientRect().top + window.scrollY;
-  let h = Math.max(320, window.innerHeight - top - 28);
+  let h = Math.max(200, window.innerHeight - top - 14);
   t.style.maxHeight = h + 'px';
   const extra = document.documentElement.scrollHeight - window.innerHeight; // footer and padding under the table
-  if (extra > 0 && t.scrollHeight > t.clientHeight) t.style.maxHeight = Math.max(320, h - extra) + 'px';
+  if (extra > 0 && t.scrollHeight > t.clientHeight) t.style.maxHeight = Math.max(200, h - extra) + 'px';
 }
 window.addEventListener('resize', () => { clearTimeout(fitTable._h); fitTable._h = setTimeout(fitTable, 120); });
 function setTab(k, opts){
   if (!TABS.some(t => t[0] === k)) return;
-  S.tab = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
+  S.tab = k; document.body.dataset.view = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
   TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
   if (k === 'squad') requestAnimationFrame(fitTable);
   if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
