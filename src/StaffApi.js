@@ -77,10 +77,13 @@ function setRpeStatus(session, status) {
 function cleanPlanDay_(d) {
   d = d || {};
   const type = d.type === 'rest' ? 'rest' : 'training';
-  const openAt = type === 'rest' ? '' : hm_(d.openAt), closeAt = type === 'rest' ? '' : hm_(d.closeAt);
-  if ((d.openAt && !openAt) || (d.closeAt && !closeAt)) throw Error('Use times like 12:30.');
+  const t = k => type === 'rest' ? '' : hm_(d[k]);
+  const openAt = t('openAt'), closeAt = t('closeAt'), wOpen = t('wOpen'), wClose = t('wClose');
+  if ([['openAt', openAt], ['closeAt', closeAt], ['wOpen', wOpen], ['wClose', wClose]].some(([k, v]) => type !== 'rest' && d[k] && !v)) throw Error('Use times like 12:30.');
   if (openAt && closeAt && closeAt <= openAt) throw Error('RPE must close after it opens.');
-  return { type: type, openAt: openAt, closeAt: closeAt };
+  if (wOpen && wClose && wClose <= wOpen) throw Error('Wellness must close after it opens.');
+  if (wOpen && openAt && openAt <= wOpen) throw Error('Wellness must open before RPE opens.');
+  return { type: type, openAt: openAt, closeAt: closeAt, wOpen: wOpen, wClose: wClose };
 }
 
 /** Public (staff): weekly default + the next `days` days. */
@@ -90,7 +93,7 @@ function getPlan(session, days) {
   const map = days_(), today = day_(), out = [];
   for (let i = 0; i < days; i++) {
     const d = addDays_(today, i), info = dayInfo_(d, map);
-    out.push({ date: d, type: info.type, openAt: info.openAt, closeAt: info.closeAt, source: info.source, rpe: info.rpe, manual: info.manual });
+    out.push({ date: d, type: info.type, openAt: info.openAt, closeAt: info.closeAt, wOpen: info.wOpen, wClose: info.wClose, wellness: info.wellness, source: info.source, rpe: info.rpe, manual: info.manual });
   }
   return { week: weekPlan_(), days: out, today: today, now: nowHm_() };
 }
@@ -101,7 +104,7 @@ function saveWeekPlan(session, week) {
   if (!Array.isArray(week) || week.length !== 7) throw Error('Invalid weekly plan');
   const clean = week.map(cleanPlanDay_);
   PropertiesService.getScriptProperties().setProperty('weekPlan', JSON.stringify(clean));
-  audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' '));
+  audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : 'W ' + (x.wOpen || '-') + '/' + (x.wClose || '-') + ' RPE ' + (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' | '));
   return getPlan(session);
 }
 
@@ -112,11 +115,10 @@ function savePlanDay(session, date, plan) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     if (plan === null) {
-      if (date === day_()) { const p = cleanPlanDay_(weekPlan_()[weekday_(date)]); writeDay_(date, { type: p.type, openAt: p.openAt, closeAt: p.closeAt }, me.email); }
+      if (date === day_()) writeDay_(date, cleanPlanDay_(weekPlan_()[weekday_(date)]), me.email);
       else deleteDay_(date);
     } else {
-      const p = cleanPlanDay_(plan);
-      writeDay_(date, { type: p.type, openAt: p.openAt, closeAt: p.closeAt }, me.email);
+      writeDay_(date, cleanPlanDay_(plan), me.email);
     }
   } finally { lock.releaseLock(); }
   audit_(me.email, 'Planned day', date + ' ' + JSON.stringify(plan));

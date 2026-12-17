@@ -104,6 +104,24 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   sp.once('dialog', d => d.accept());
   await sp.click('#pickOff');
   await sp.waitForFunction(() => /24 active · 3 switched off/.test(document.getElementById('links').innerText), null, { timeout: 8000 });
+  // closing with unsaved work asks first
+  await sp.fill('#pName', 'Half typed');
+  await sp.mouse.click(8, 300);                      // the frosted glass beside the pop-up
+  await sp.waitForSelector('#ask', { timeout: 3000 });
+  await sp.waitForTimeout(250);
+  await sp.screenshot({ path: path.join(OUT, 'web-06c-ask-save.png') });
+  await sp.click('#askKeep');
+  if (!(await sp.$('#drawer'))) throw Error('Keep editing should leave the pop-up open');
+  await sp.mouse.click(8, 300);
+  await sp.click('#askDrop');
+  await sp.waitForFunction(() => !document.getElementById('drawer'), null, { timeout: 3000 });
+  // nothing typed: a click on the glass just closes
+  await sp.click('#settingsBtn');
+  await sp.waitForSelector('#drawer.on', { timeout: 3000 });
+  await sp.waitForTimeout(300);
+  await sp.screenshot({ path: path.join(OUT, 'web-06d-settings-centred.png') });
+  await sp.mouse.click(8, 300);
+  await sp.waitForFunction(() => !document.getElementById('drawer') && !document.getElementById('ask'), null, { timeout: 3000 });
   await sp.click('.drawer-x, [aria-label="Close"]').catch(() => {});
   await sp.setViewportSize({ width: 390, height: 844 });
   await sp.waitForTimeout(300);

@@ -5,7 +5,7 @@
  * comparison, which made submissions slow enough to time out on phones).
  */
 const DB_ID = '1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0';
-const APP_VERSION = '0.6.5';
+const APP_VERSION = '0.6.6';
 
 const SHEETS = {
   players: 'Players',       // ID | Name | Active | Token
@@ -129,7 +129,7 @@ function rpeRows_() {
  * RPE status is worked out at read time from the staff's manual action and the
  * scheduled open/close times, so no background timers are needed.
  */
-const DAY_HEADERS = ['Date', 'Day type', 'RPE status', 'Updated', 'Updated by', 'RPE opens', 'RPE closes'];
+const DAY_HEADERS = ['Date', 'Day type', 'RPE status', 'Updated', 'Updated by', 'RPE opens', 'RPE closes', 'Wellness opens', 'Wellness closes'];
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function hm_(v) {
@@ -142,11 +142,11 @@ function hm_(v) {
 }
 function nowHm_() { return Utilities.formatDate(new Date(), tz_(), 'HH:mm'); }
 
-function defaultWeek_() { return [0, 1, 2, 3, 4, 5, 6].map(() => ({ type: 'training', openAt: '', closeAt: '' })); }
+function defaultWeek_() { return [0, 1, 2, 3, 4, 5, 6].map(() => ({ type: 'training', openAt: '', closeAt: '', wOpen: '', wClose: '' })); }
 function weekPlan_() {
   try {
     const w = JSON.parse(PropertiesService.getScriptProperties().getProperty('weekPlan') || 'null');
-    if (Array.isArray(w) && w.length === 7) return w.map(x => ({ type: x.type === 'rest' ? 'rest' : 'training', openAt: hm_(x.openAt), closeAt: hm_(x.closeAt) }));
+    if (Array.isArray(w) && w.length === 7) return w.map(x => ({ type: x.type === 'rest' ? 'rest' : 'training', openAt: hm_(x.openAt), closeAt: hm_(x.closeAt), wOpen: hm_(x.wOpen), wClose: hm_(x.wClose) }));
   } catch (e) { }
   return defaultWeek_();
 }
@@ -161,7 +161,7 @@ function days_() {
   const legacyDate = cd instanceof Date ? day_(cd) : String(cd || '').slice(0, 10);
   const mode = String(c['Day mode'] || 'training');
   if (/^\d{4}-\d{2}-\d{2}$/.test(legacyDate) && (mode === 'rpe' || mode === 'rest')) {
-    m[legacyDate] = { type: mode === 'rest' ? 'rest' : 'training', manual: mode === 'rpe' ? 'open' : '', openAt: '', closeAt: '', updated: null, by: 'v0.4', legacy: true };
+    m[legacyDate] = { type: mode === 'rest' ? 'rest' : 'training', manual: mode === 'rpe' ? 'open' : '', openAt: '', closeAt: '', wOpen: '', wClose: '', updated: null, by: 'v0.4', legacy: true };
   }
   rows_(SHEETS.days).forEach(r => {
     const d = day_(r[0]);
@@ -169,7 +169,7 @@ function days_() {
     m[d] = {
       type: r[1] === 'rest' ? 'rest' : 'training',
       manual: r[2] === 'open' || r[2] === 'closed' ? r[2] : '',
-      openAt: hm_(r[5]), closeAt: hm_(r[6]),
+      openAt: hm_(r[5]), closeAt: hm_(r[6]), wOpen: hm_(r[7]), wClose: hm_(r[8]),
       updated: r[3] instanceof Date ? r[3].getTime() : null,
       by: String(r[4] || '')
     };
@@ -183,7 +183,8 @@ function days_() {
 function rawDay_(date, map) {
   if (map[date]) return Object.assign({ source: map[date].legacy ? 'legacy' : 'custom' }, map[date]);
   const w = (map.__week || weekPlan_())[weekday_(date)];
-  return { type: w.type, manual: '', openAt: w.type === 'rest' ? '' : w.openAt, closeAt: w.type === 'rest' ? '' : w.closeAt, updated: null, by: '', source: 'default' };
+  const off = w.type === 'rest';
+  return { type: w.type, manual: '', openAt: off ? '' : w.openAt, closeAt: off ? '' : w.closeAt, wOpen: off ? '' : (w.wOpen || ''), wClose: off ? '' : (w.wClose || ''), updated: null, by: '', source: 'default' };
 }
 
 /** Effective day: {type, rpe:'not_released'|'open'|'closed', manual, openAt, closeAt, source, next} */
@@ -198,8 +199,19 @@ function dayInfo_(date, map) {
       else if (r.manual === 'open' || (r.openAt && now >= r.openAt)) rpe = 'open';
     }
   }
+  // Wellness: open from wOpen (or midnight) until wClose, and always ends once RPE is released.
+  let wellness = 'closed';
+  if (r.type === 'training') {
+    if (date > today) wellness = 'not_open';
+    else if (date === today && rpe === 'not_released') {
+      if (r.wClose && now >= r.wClose) wellness = 'closed';
+      else if (r.wOpen && now < r.wOpen) wellness = 'not_open';
+      else wellness = 'open';
+    }
+  }
   return {
     type: r.type, rpe: rpe, manual: r.manual, openAt: r.openAt, closeAt: r.closeAt, source: r.source, updated: r.updated, by: r.by,
+    wOpen: r.wOpen || '', wClose: r.wClose || '', wellness: wellness,
     // what happens next today, for "opens automatically at 12:30" hints
     next: date === today && r.type === 'training'
       ? (rpe === 'not_released' && r.openAt && now < r.openAt ? { action: 'open', at: r.openAt }
@@ -218,15 +230,17 @@ function writeDay_(date, patch, by) {
     type: patch.type !== undefined ? patch.type : base.type,
     manual: patch.manual !== undefined ? patch.manual : (base.source === 'legacy' ? base.manual : base.manual || ''),
     openAt: patch.openAt !== undefined ? hm_(patch.openAt) : base.openAt,
-    closeAt: patch.closeAt !== undefined ? hm_(patch.closeAt) : base.closeAt
+    closeAt: patch.closeAt !== undefined ? hm_(patch.closeAt) : base.closeAt,
+    wOpen: patch.wOpen !== undefined ? hm_(patch.wOpen) : (base.wOpen || ''),
+    wClose: patch.wClose !== undefined ? hm_(patch.wClose) : (base.wClose || '')
   };
   if (cur.type === 'rest') { cur.manual = ''; }
   const vals = s.getDataRange().getValues();
   const i = vals.findIndex((r, k) => k > 0 && day_(r[0]) === date);
   const row = i < 0 ? Math.max(s.getLastRow(), 1) + 1 : i + 1;
   s.getRange(row, 1).setNumberFormat('@');
-  s.getRange(row, 6, 1, 2).setNumberFormat('@');
-  s.getRange(row, 1, 1, 7).setValues([[date, cur.type, cur.manual, new Date(), by || '', cur.openAt, cur.closeAt]]);
+  s.getRange(row, 6, 1, 4).setNumberFormat('@');
+  s.getRange(row, 1, 1, 9).setValues([[date, cur.type, cur.manual, new Date(), by || '', cur.openAt, cur.closeAt, cur.wOpen, cur.wClose]]);
   const eff = dayInfo_(date, days_());
   // Keep v0.4 Settings in step for today so a rollback to v0.4 behaves the same.
   if (date === day_()) {
