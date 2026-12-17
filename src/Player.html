@@ -172,7 +172,8 @@ function renderWellness(){
   $('send').textContent = 'Submit';
   $('view').querySelectorAll('.opt').forEach(b => b.onclick = () => pick(b.dataset.k, b.dataset.v));
   $('view').querySelectorAll('[data-hours]').forEach(b => b.onclick = () => setHours((ans.hours == null ? 8 : ans.hours) + Number(b.dataset.hours) * (ans.hours == null ? 0 : 1)));
-  $('view').querySelectorAll('[data-sethours]').forEach(b => b.onclick = () => setHours(Number(b.dataset.sethours)));
+  // A quick-pick chip is a whole answer, so it moves on like the other questions; +/- doesn't (you may tap it a few times).
+  $('view').querySelectorAll('[data-sethours]').forEach(b => b.onclick = () => { const first = ans.hours === undefined; setHours(Number(b.dataset.sethours)); if (first) advance('hours'); });
   $('loc1').oninput = updateProgress;
   updateProgress();
 }
@@ -182,7 +183,7 @@ function advance(k){
   const i = Q.findIndex(q => q.k === k), nx = Q.slice(i + 1).concat(Q.slice(0, i)).find(q => ans[q.k] === undefined);
   if (!nx) return;
   const el = $('q-' + nx.k), r = el.getBoundingClientRect();
-  if (r.top > innerHeight * 0.55 || r.top < 0) setTimeout(() => el.scrollIntoView({behavior:'smooth', block:'start'}), 220);
+  if (r.top > 120 || r.top < 0) setTimeout(() => el.scrollIntoView({behavior:'smooth', block:'start'}), 220);
 }
 function pick(k, v){
   const first = ans[k] === undefined;
