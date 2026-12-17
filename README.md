@@ -38,6 +38,17 @@ Functions ending in `_` cannot be called from the browser. Every other top-level
 Existing (unchanged): `Players` (ID | Name | Active | Token), `Wellbeing`, `RPE`, `Settings`, `Daily Overview`, `Historical Trends`, `Player Links`.
 New in v0.5 (created automatically): `Days` (training/rest + RPE status per date) and `Audit` (staff actions and sign-ins).
 
+## Branding (re-skin for another club)
+
+All club styling lives in `tools/brand.js`: club name, colours and the logo. Edit it, then run
+`node tools/brand.js` (writes `src/Brand.html` and the app icons in `docs/`), rebuild and deploy.
+The logo is an original mark (two rising chevrons) in club colours, not a club crest.
+
+## Squad
+
+Settings → Manage players: add one player, **paste a squad list** (one name per line, up to 60;
+shirt numbers/bullets removed, existing names skipped), copy or reset links, switch players off/on.
+
 ## Develop, test, deploy
 
 ```bash

@@ -176,6 +176,42 @@ function addPlayer(session, name) {
   return listPlayers(session);
 }
 
+// Paste a squad list: one name per line (from Excel, a team sheet or WhatsApp). Leading numbers,
+// bullets and anything after a tab (e.g. shirt number columns) are stripped. Existing names are skipped.
+function cleanNames_(list) {
+  const seen = {}, out = [];
+  (Array.isArray(list) ? list : String(list || '').split(/\r?\n/)).forEach(l => {
+    const n = String(l || '').split('\t').filter(x => /[a-z]/i.test(x))[0] || '';
+    const name = n.replace(/^[\s\d.)#*\-\u2022]+/, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (name && !seen[name.toLowerCase()]) { seen[name.toLowerCase()] = 1; out.push(name); }
+  });
+  return out;
+}
+
+function addPlayers(session, list) {
+  const me = requireStaff_(session);
+  const names = cleanNames_(list);
+  if (!names.length) throw Error('Paste at least one name.');
+  if (names.length > 60) throw Error('Paste up to 60 names at a time.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  const added = [], skipped = [];
+  try {
+    const ps = players_(), have = {};
+    ps.forEach(p => have[p.name.toLowerCase()] = 1);
+    const rows = [];
+    names.forEach(name => {
+      if (have[name.toLowerCase()]) { skipped.push(name); return; }
+      const id = nextPlayerId_(ps);
+      ps.push({ id: id, name: name, active: true });
+      rows.push([id, safeText_(name), true, newPlayerToken_()]);
+      added.push(name); have[name.toLowerCase()] = 1;
+    });
+    if (rows.length) { const t = sheet_(SHEETS.players); t.getRange(t.getLastRow() + 1, 1, rows.length, 4).setValues(rows); }
+  } finally { lock.releaseLock(); }
+  if (added.length) audit_(me.email, 'Players imported', added.length + ': ' + added.join(', ').slice(0, 400));
+  return { players: listPlayers(session), added: added, skipped: skipped };
+}
+
 function playerRow_(id) {
   const t = sheet_(SHEETS.players), vals = t.getDataRange().getValues();
   const i = vals.findIndex((r, k) => k > 0 && String(r[0]) === String(id));

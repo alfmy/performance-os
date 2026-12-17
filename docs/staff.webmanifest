@@ -1,11 +1,11 @@
 {
-  "name": "Performance OS",
-  "short_name": "Performance OS",
+  "name": "Go Ahead Eagles Performance",
+  "short_name": "GAE Performance",
   "start_url": "staff.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f5f7",
-  "theme_color": "#f5f5f7",
+  "background_color": "#B8061A",
+  "theme_color": "#B8061A",
   "icons": [
     {
       "src": "icon-192.png",

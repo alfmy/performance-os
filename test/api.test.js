@@ -240,3 +240,24 @@ test('squad management: add 8 more players, switch off, reset link', () => {
   l = g.call('addPlayer', S, '=HYPERLINK("x")');
   assert.ok(l.some(p => p.name === '=HYPERLINK("x")'));
 });
+
+test('paste a squad list: cleans numbers/bullets/tabs, skips existing, unique ids and tokens', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  const paste = '1. Jan de Vries\n 2) Tom  Bakker\n\u2022 Player 03\n\n#9\tLuuk Smit\tST\n- jan de vries\n=CMD()';
+  const r = g.call('addPlayers', S, paste);
+  assert.deepEqual(r.added, ['Jan de Vries', 'Tom Bakker', 'Luuk Smit', '=CMD()']);
+  assert.deepEqual(r.skipped, ['Player 03']);
+  const ps = r.players, ids = ps.map(p => p.id), toks = ps.map(p => p.url);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(toks).size, toks.length);
+  assert.ok(ids.includes('P23') && ids.includes('P26'));
+  assert.ok(ps.some(p => p.name === '=CMD()'), 'formula kept as plain text');
+  const t = new URL(ps.find(p => p.name === 'Luuk Smit').url).searchParams.get('token');
+  assert.equal(g.call('checkinState', t).next, 'wellness');
+  assert.equal(g.call('getDashboard', S, '').summary.active, 26);
+  assert.throws(() => g.call('addPlayers', S, '\n \n'), /at least one/);
+  assert.throws(() => g.call('addPlayers', S, Array.from({ length: 61 }, (_, i) => 'N' + i)), /up to 60/);
+  assert.throws(() => g.call('addPlayers', tok(2), 'X'), /AUTH/);
+  assert.equal(g.call('addPlayers', S, 'Tom Bakker').added.length, 0);
+});

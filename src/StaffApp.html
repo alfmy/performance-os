@@ -53,8 +53,8 @@ function boot(){
 }
 
 function renderLogin(setup, err){
-  app.innerHTML = '<form class="login card" id="lf" autocomplete="on">'
-    + '<h1>' + (setup ? 'Set up Performance OS' : 'Sign in') + '</h1>'
+  app.innerHTML = '<form class="login card" id="lf" autocomplete="on"><i class="mark" style="width:56px;height:56px;border-radius:15px;margin-bottom:18px"></i>'
+    + '<h1>' + (setup ? 'Set up ' + esc(BRAND.club) + ' ' + esc(BRAND.app) : 'Sign in') + '</h1>'
     + '<p class="muted">' + (setup ? 'Create the owner account. Find the one-time setup code in the <b>Settings</b> sheet of the database, row \u201cStaff setup code\u201d.' : 'Practitioner access. Players use their personal link.') + '</p>'
     + (setup ? '<label class="lbl" for="code">Setup code</label><input class="field" id="code" required autocomplete="off" style="text-transform:uppercase;letter-spacing:.1em">'
              + '<label class="lbl" for="nm">Your name</label><input class="field" id="nm" autocomplete="name">' : '')
@@ -87,7 +87,7 @@ function render(){
   const dayLabel = d.isToday ? 'Today' : fmtDay(d.date, {weekday:'long'});
   app.innerHTML =
     '<header class="top"><div class="top-in">'
-    + '<div class="logo"><i></i>Performance OS</div>'
+    + '<div class="logo"><i class="mark"></i>' + esc(BRAND.club) + ' <small>' + esc(BRAND.app) + '</small></div>'
     + '<div class="datenav" role="group" aria-label="Date">'
       + '<button type="button" id="prev" aria-label="Previous day" data-tip="Previous day">\u2039</button>'
       + '<input type="date" id="dpick" value="' + d.date + '" max="' + d.today + '" aria-label="Choose date">'
@@ -106,7 +106,7 @@ function render(){
     + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today suggest action: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:16px 16px 4px"><h2>Squad</h2><div class="tools">' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section>'
     + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section>'
-    + '<p class="tiny muted" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + ' \u00b7 Fictional demo data</p>'
+    + '<p class="tiny muted" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   bindDash();
   renderTable(); renderTrends();
@@ -281,14 +281,14 @@ function lineChart(points, opt){
   points.forEach((p, i) => {
     if (p.y == null) { pen = false; return; }
     path += (pen ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(p.y).toFixed(1); pen = true;
-    if (n <= 14) dots += '<circle cx="' + xs(i) + '" cy="' + ys(p.y) + '" r="3" fill="var(--brand2)" stroke="#fff" stroke-width="1.5"/>';
+    if (n <= 14) dots += '<circle cx="' + xs(i) + '" cy="' + ys(p.y) + '" r="3" fill="var(--data)" stroke="#fff" stroke-width="1.5"/>';
   });
   const lab = [0, n - 1].map(i => '<text x="' + xs(i) + '" y="' + (H - 3) + '" font-size="9.5" text-anchor="' + (i ? 'end' : 'start') + '" fill="var(--muted)">' + esc(points[i].x) + '</text>').join('');
   const id = 'c' + Math.random().toString(36).slice(2);
   CH[id] = { points, xs, ys, opt, W };
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" data-chart="' + id + '" role="img" aria-label="' + esc(opt.label) + '">' + grid
     + '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '" stroke="var(--axis)"/>'
-    + '<path d="' + path + '" fill="none" stroke="var(--brand2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' + dots + lab
+    + '<path d="' + path + '" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' + dots + lab
     + '<line class="xh" x1="0" x2="0" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#1d1d1f" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>'
     + '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="transparent"/></svg>';
 }
@@ -483,13 +483,18 @@ function openSettings(){
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = closeOverlay; $('drClose').onclick = closeOverlay;
   $('logout').onclick = () => { api('staffLogout', S.session).finally(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
-  $('loadLinks').onclick = () => { $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => $('links').textContent = e.message); };
+  $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => $('links').textContent = e.message); };
   function showPlayers(ps){
     const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
     const row = p => '<div class="li"><span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
       + (p.active ? '<button class="btn ghost sm" data-copy="' + esc(p.id) + '">Copy link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
                   : '<button class="btn ghost sm" data-on="' + esc(p.id) + '">Switch on</button>') + '</div>';
-    $('links').innerHTML = '<form id="addP" style="display:flex;gap:8px;margin:6px 0 10px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'
+    $('links').innerHTML = '<form id="addP" style="display:flex;gap:8px;margin:6px 0 6px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'
+      + '<details id="bulk" style="margin:0 0 10px"' + (S.bulkOpen ? ' open' : '') + '><summary class="link small" style="cursor:pointer;padding:6px 0">Paste a squad list</summary>'
+      + '<p class="muted small" style="margin:4px 0 8px">One name per line \u2014 copy a column from Excel or a team sheet. Shirt numbers and bullets are removed; names already in the squad are skipped.</p>'
+      + '<textarea class="field" id="bulkTxt" rows="7" placeholder="Jan de Vries&#10;Tom Bakker&#10;\u2026" style="resize:vertical"></textarea>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span class="small muted" id="bulkInfo" aria-live="polite"></span><button class="btn sm" id="bulkGo" disabled>Add players</button></div></details>'
+      + (S.lastImport && S.lastImport.length ? '<div class="hist" style="background:var(--good-wash);color:var(--good-ink)"><span>' + S.lastImport.length + ' player' + (S.lastImport.length === 1 ? '' : 's') + ' added. Send them their links.</span><button class="btn secondary sm" id="copyNew">Copy their links</button></div>' : '')
       + '<div class="li"><span class="muted small">' + act.length + ' active' + (off.length ? ' \u00b7 ' + off.length + ' switched off' : '') + '</span><button class="btn secondary sm" id="copyAll">Copy all links</button></div>'
       + act.map(row).join('') + off.map(row).join('');
     const byId = id => ps.find(p => p.id === id);
@@ -499,6 +504,23 @@ function openSettings(){
     $('links').querySelectorAll('[data-off]').forEach(b => b.onclick = () => { const p = byId(b.dataset.off); if (confirm('Switch off ' + p.name + '? They leave the dashboard and their link stops working. Their history is kept.')) api('updatePlayer', S.session, p.id, {active: false}).then(l => { showPlayers(l); toast(p.name + ' switched off'); }); });
     $('links').querySelectorAll('[data-on]').forEach(b => b.onclick = () => { const p = byId(b.dataset.on); api('updatePlayer', S.session, p.id, {active: true}).then(l => { showPlayers(l); toast(p.name + ' switched on'); }); });
     $('copyAll').onclick = () => copy(act.map(p => p.name + '\t' + p.url).join('\n'), 'All links copied');
+    const clean = t => { const seen = {}, out = []; t.split(/\r?\n/).forEach(l => { const n = (l.split('\t').filter(x => /[a-z]/i.test(x))[0] || '').replace(/^[\s\d.)#*\-\u2022]+/, '').replace(/\s+/g, ' ').trim().slice(0, 60); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; out.push(n); } }); return out; };
+    const have = {}; ps.forEach(p => have[p.name.toLowerCase()] = 1);
+    $('bulk').ontoggle = () => S.bulkOpen = $('bulk').open;
+    $('bulkTxt').oninput = () => {
+      const ns = clean($('bulkTxt').value), fresh = ns.filter(n => !have[n.toLowerCase()]), dup = ns.length - fresh.length;
+      $('bulkInfo').textContent = ns.length ? fresh.length + ' new' + (dup ? ' \u00b7 ' + dup + ' already in the squad' : '') + (ns.length > 60 ? ' \u00b7 max 60 at a time' : '') : '';
+      $('bulkGo').disabled = !fresh.length || ns.length > 60;
+      $('bulkGo').textContent = fresh.length ? 'Add ' + fresh.length + ' player' + (fresh.length === 1 ? '' : 's') : 'Add players';
+    };
+    $('bulkGo').onclick = () => {
+      const ns = clean($('bulkTxt').value), fresh = ns.filter(n => !have[n.toLowerCase()]);
+      if (!confirm('Add ' + fresh.length + ' player' + (fresh.length === 1 ? '' : 's') + ' to the squad?\n\n' + fresh.join('\n'))) return;
+      $('bulkGo').disabled = true; $('bulkGo').innerHTML = '<span class="spinner" style="width:14px;height:14px;border-color:rgba(255,255,255,.3);border-top-color:#fff"></span>';
+      api('addPlayers', S.session, ns).then(r => { S.bulkOpen = false; S.lastImport = r.added; showPlayers(r.players); toast(r.added.length + ' added' + (r.skipped.length ? ', ' + r.skipped.length + ' already in the squad' : '')); })
+        .catch(e => { toast(e.message, true); $('bulkGo').disabled = false; $('bulkGo').textContent = 'Add players'; });
+    };
+    if ($('copyNew')) $('copyNew').onclick = () => { const set = {}; S.lastImport.forEach(n => set[n.toLowerCase()] = 1); copy(ps.filter(p => p.active && set[p.name.toLowerCase()]).map(p => p.name + '\t' + p.url).join('\n'), 'Links copied for the new players'); };
   }
   $('pwForm').onsubmit = ev => { ev.preventDefault(); api('changePassword', S.session, $('pw0').value, $('pw1').value).then(() => { toast('Password updated'); $('pwForm').reset(); $('pwErr').textContent = ''; }).catch(e => $('pwErr').textContent = e.message); };
   if (owner) {

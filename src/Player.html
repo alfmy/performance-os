@@ -3,11 +3,13 @@
 <head>
 <base target="_top">
 <?!= include_('Styles') ?>
+<?!= include_('Brand') ?>
 <style>
 body{background:var(--bg)}
 main{max-width:520px;margin:0 auto;padding:22px 16px 120px}
-.top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
-.brand{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--brand2);text-transform:uppercase}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.brand{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--brand2);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.brand .mark{width:26px;height:26px}
 .date{font-size:13px;color:var(--muted)}
 .hello{margin-bottom:6px}
 .intro{color:var(--muted);margin-bottom:20px}
@@ -57,9 +59,9 @@ main{max-width:520px;margin:0 auto;padding:22px 16px 120px}
 </head>
 <body>
 <main>
-  <div class="top"><span class="brand">Performance OS</span><span class="date" id="date"></span></div>
+  <div class="top"><span class="brand"><i class="mark"></i><span id="clubName">Go Ahead Eagles</span></span><span class="date" id="date"></span></div>
   <div id="view"></div>
-  <p class="foot">Your answers are only visible to your staff.<br>Demo — fictional data only.</p>
+  <p class="foot">Your answers are only visible to your staff.</p>
 </main>
 <div class="bar" id="bar" hidden><div class="bar-in">
   <div class="progress" id="progress" aria-live="polite"></div>
