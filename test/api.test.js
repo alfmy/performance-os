@@ -69,13 +69,16 @@ test('staff setup, login, RPE release/close, rest day', () => {
   assert.equal(g.call('checkinState', tok(5)).next, 'rpe');
   const rr = g.call('submitCheckin', tok(5), { type: 'rpe', rpe: 7 });
   assert.equal(rr.ok, true);
-  assert.equal(rr.state.next, 'wellness', 'wellbeing still pending after RPE');
+  assert.equal(rr.state.next, '', 'morning wellbeing is not offered after RPE release');
+  assert.equal(rr.state.kind, 'done');
+  assert.throws(() => g.call('submitCheckin', tok(5), Object.assign({}, W)), /closed for today/);
   assert.equal(g.call('submitCheckin', tok(5), { type: 'rpe', rpe: 7 }).duplicate, true);
   // legacy settings kept in sync for rollback
   assert.ok(g.sheets.Settings.data.some(r => r[0] === 'Day mode' && r[1] === 'rpe'));
 
-  d = g.call('setRpeStatus', S, 'closed');
+  d = g.call('setRpeStatus', S, 'not_released');
   g.call('submitCheckin', tok(6), Object.assign({}, W));
+  d = g.call('setRpeStatus', S, 'closed');
   assert.match(g.call('checkinState', tok(6)).message, /closed/);
   assert.throws(() => g.call('submitCheckin', tok(6), { type: 'rpe', rpe: 4 }), /closed/);
 
