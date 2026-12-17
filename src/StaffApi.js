@@ -156,6 +156,7 @@ function getSystemInfo(session) {
   const ps = players_();
   return {
     version: APP_VERSION,
+    appUrl: appUrl_(),
     timezone: tz_(),
     players: ps.length,
     activePlayers: ps.filter(p => p.active).length,
