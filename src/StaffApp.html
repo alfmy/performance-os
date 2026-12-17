@@ -53,7 +53,7 @@ function boot(){
 }
 
 function renderLogin(setup, err){
-  app.innerHTML = '<form class="login card" id="lf" autocomplete="on"><i class="mark" style="width:56px;height:56px;border-radius:15px;margin-bottom:18px"></i>'
+  app.innerHTML = '<form class="login card" id="lf" autocomplete="on"><i class="mark" style="height:84px;margin-bottom:16px"></i>'
     + '<h1>' + (setup ? 'Set up ' + esc(BRAND.club) + ' ' + esc(BRAND.app) : 'Sign in') + '</h1>'
     + '<p class="muted">' + (setup ? 'Create the owner account. Find the one-time setup code in the <b>Settings</b> sheet of the database, row \u201cStaff setup code\u201d.' : 'Practitioner access. Players use their personal link.') + '</p>'
     + (setup ? '<label class="lbl" for="code">Setup code</label><input class="field" id="code" required autocomplete="off" style="text-transform:uppercase;letter-spacing:.1em">'

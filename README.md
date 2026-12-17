@@ -40,9 +40,9 @@ New in v0.5 (created automatically): `Days` (training/rest + RPE status per date
 
 ## Branding (re-skin for another club)
 
-All club styling lives in `tools/brand.js`: club name, colours and the logo. Edit it, then run
+All club styling lives in `tools/brand.js`: club name, colours, texture and the crest. Edit it, then run
 `node tools/brand.js` (writes `src/Brand.html` and the app icons in `docs/`), rebuild and deploy.
-The logo is an original mark (two rising chevrons) in club colours, not a club crest.
+The crest is the official club file in `assets/crest.png`, used unaltered: header, login, check-in and app icons (crest on white). To change it, replace that file and run `node tools/brand.js`.
 
 ## Squad
 

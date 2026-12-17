@@ -79,7 +79,7 @@ for (const [n, h] of [['index.html', player], ['staff.html', staff]]) {
 const manifest = (name, short, start) => JSON.stringify({
   name, short_name: short, start_url: start, scope: './', display: 'standalone',
   background_color: BRAND.primary, theme_color: BRAND.primary,
-  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
+  icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
 }, null, 2);
 // Player start_url omitted on purpose: browsers then use the URL the player installed from (with ?p=).
 fs.writeFileSync(path.join(OUT, 'manifest.webmanifest'), manifest(BRAND.club + ' check-in', BRAND.short + ' Check-in', undefined));
