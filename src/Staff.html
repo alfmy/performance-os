@@ -19,6 +19,14 @@ body{min-height:100vh}
 .datenav button:disabled{opacity:.3}
 .datenav input{border:0;font:inherit;font-weight:600;padding:5px 4px;background:transparent;width:132px;color:var(--text)}
 .wrap{max-width:1240px;margin:0 auto;padding:22px 20px 80px}
+.tabs{position:sticky;top:var(--hh,64px);z-index:20;display:flex;gap:4px;margin:0 -20px 18px;padding:0 20px;background:var(--bg);background-image:var(--grain);box-shadow:inset 0 -1px 0 var(--line2)}
+.tabs button{border:0;background:transparent;padding:12px 14px 11px;font-weight:600;font-size:15px;color:var(--muted);display:flex;align-items:center;gap:7px;border-bottom:2.5px solid transparent;margin-bottom:0;border-radius:0}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--brand)}
+.tabs .ct{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:rgba(0,0,0,.07);font-size:12px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
+.tabs .ct.hot{background:var(--brand);color:#fff}
+.panel{animation:fadein .16s ease-out}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .head h1 span{color:var(--muted);font-weight:500}
 .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -33,7 +41,7 @@ body{min-height:100vh}
 .kpi .k-sub{font-size:13px;color:var(--muted);margin-top:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .meter{height:6px;border-radius:3px;background:var(--hover);overflow:hidden}
 .meter i{display:block;height:100%;border-radius:3px;background:var(--data)}
-.link{background:none;border:0;color:var(--brand2);font-weight:600;padding:0}
+.link{background:none;border:0;color:var(--text);font-weight:600;padding:0}
 .link:hover{text-decoration:underline}
 .sec{margin-bottom:26px}
 .sec-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
@@ -41,8 +49,9 @@ body{min-height:100vh}
 .att .card{padding:16px;display:flex;flex-direction:column;gap:10px;cursor:pointer;border:0;text-align:left;width:100%;transition:transform .1s,box-shadow .15s}
 .att .card:hover{box-shadow:0 2px 4px rgba(0,0,0,.05),0 10px 28px rgba(0,0,0,.08)}
 .att .who{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:16px}
-.att .chips{display:flex;flex-wrap:wrap;gap:6px}
-.att .act{font-size:13.5px;color:var(--text);display:flex;gap:6px;align-items:flex-start}
+.att .act{font-size:14.5px;color:var(--text);line-height:1.4}
+.att .why{font-size:13px;color:var(--muted);line-height:1.4}
+.att .note{font-size:12.5px;color:var(--muted);background:none;padding:0;margin:0;font-style:italic}
 .att .act b{color:var(--text)}
 .empty{padding:22px;display:flex;align-items:center;gap:12px;color:var(--muted)}
 .empty svg{width:22px;height:22px;color:var(--good-ink)}
@@ -58,8 +67,13 @@ tbody tr{cursor:pointer}
 tbody tr:hover td{background:#fafafb}
 td.name{font-weight:620}
 .v{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;font-weight:600;border-radius:7px;padding:2px 8px}
-.v.bad{background:var(--crit-wash);color:var(--crit-ink)}
-.v.low{background:var(--warn-wash);color:var(--warn-ink)}
+.v.bad{color:var(--crit-ink)}
+.v.low{color:var(--warn-ink)}
+.v.plain{font-weight:500}
+.v.stop{background:var(--crit-wash);color:var(--crit-ink)}
+.st{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;white-space:nowrap}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+.st.none,.st.ok{color:var(--faint);font-weight:500}
 .v.none{color:var(--faint);font-weight:500}
 .flagtxt{font-size:13px;color:var(--muted);max-width:280px}
 .trends{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
@@ -112,6 +126,7 @@ td.name{font-weight:620}
   .top-in{padding:10px 14px;gap:8px 10px}.logo{font-size:15px}.logo small{display:none}.datenav{order:3;width:100%;justify-content:space-between}.datenav input{flex:1;text-align:center}
   .controls,.ctl{width:100%}.ctl{flex-wrap:wrap}
   .wrap{padding:16px 14px 80px}
+  .tabs{margin:0 -14px 14px;padding:0 14px}.tabs button{flex:1;justify-content:center;padding:11px 6px}
   h1{font-size:24px}
   .kpi{min-height:0;padding:14px}.kpi .k-val{font-size:28px}
   .stats{grid-template-columns:repeat(2,1fr)}
