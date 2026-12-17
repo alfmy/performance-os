@@ -14,18 +14,52 @@ function mean_(a) {
 function round1_(x) { return x === null || x === undefined ? null : Math.round(x * 10) / 10; }
 function index_(rows) { const m = new Map(); rows.forEach(r => m.set(r.date + '|' + r.id, r)); return m; }
 
-/** Personal baseline over the `days` days before `date` (excludes date itself). */
+/* Z-scores (Alf's method, v0.6.9): each player against their own rolling 28 days before today.
+   Shown once there are at least 7 earlier check-ins. Review at 1.5 SD worse than usual, act at 2 SD. */
+const Z_DAYS = 28, Z_MIN = 7, Z_REVIEW = 1.5, Z_ACT = 2;
+
+function sd_(a, m) {
+  if (a.length < 2) return null;
+  return Math.sqrt(a.reduce((t, x) => t + (x - m) * (x - m), 0) / (a.length - 1));
+}
+function num_(x) { return typeof x === 'number' && isFinite(x); }
+
+/** Personal baseline over the `days` days before `date` (excludes date itself): mean, SD and history. */
 function baseline_(id, date, W, R, days) {
-  const s = [], f = [], h = [], r = [];
+  const s = [], f = [], h = [], r = [], ws = [];
   for (let i = 1; i <= days; i++) {
     const d = addDays_(date, -i);
     const w = W.get(d + '|' + id);
-    if (w) { s.push(w.sleep); f.push(w.fatigue); h.push(w.hours); }
+    if (w) { ws.push(w); if (num_(w.sleep)) s.push(w.sleep); if (num_(w.fatigue)) f.push(w.fatigue); if (num_(w.hours)) h.push(w.hours); }
     const x = R.get(d + '|' + id);
-    if (x) r.push(x.rpe);
+    if (x && num_(x.rpe)) r.push(x.rpe);
   }
-  return { sleep: mean_(s), fatigue: mean_(f), hours: mean_(h), rpe: mean_(r), n: s.length, nr: r.length };
+  const b = { sleep: mean_(s), fatigue: mean_(f), hours: mean_(h), rpe: mean_(r), n: ws.length, nr: r.length };
+  b.sd = { sleep: sd_(s, b.sleep), fatigue: sd_(f, b.fatigue), hours: sd_(h, b.hours), rpe: sd_(r, b.rpe) };
+  // Total wellness: the sum of the three item z-scores, scaled by how much that sum varies for this player,
+  // so it reads on the same scale as the items (1 = one usual day-to-day swing).
+  const items = ['sleep', 'hours', 'fatigue'];
+  if (items.every(k => b.sd[k] > 0)) {
+    const sums = ws.filter(w => items.every(k => num_(w[k]))).map(w => items.reduce((t, k) => t + (w[k] - b[k]) / b.sd[k], 0));
+    b.sd.total = sd_(sums, mean_(sums));
+  } else b.sd.total = null;
+  return b;
 }
+
+/** Today's z-scores against the baseline. null = not enough history, or the player always gives the same answer. */
+function zScores_(w, rpe, base) {
+  const z = (v, k, n) => n >= Z_MIN && num_(v) && base.sd[k] > 0 ? Math.round((v - base[k]) / base.sd[k] * 100) / 100 : null;
+  const out = { sleep: null, hours: null, fatigue: null, total: null, rpe: z(rpe, 'rpe', base.nr), n: base.n, nr: base.nr, min: Z_MIN };
+  if (w) {
+    out.sleep = z(w.sleep, 'sleep', base.n); out.hours = z(w.hours, 'hours', base.n); out.fatigue = z(w.fatigue, 'fatigue', base.n);
+    if (out.sleep !== null && out.hours !== null && out.fatigue !== null && base.sd.total > 0) {
+      const sum = ['sleep', 'hours', 'fatigue'].reduce((t, k) => t + (w[k] - base[k]) / base.sd[k], 0);
+      out.total = Math.round(sum / base.sd.total * 100) / 100;
+    }
+  }
+  return out;
+}
+function fmtZ_(z) { const r = Math.round(z * 10) / 10; return (r > 0 ? '+' : r < 0 ? '\u2212' : '') + Math.abs(r).toFixed(1); }
 
 function painStreak_(id, date, W) {
   let n = 0;
@@ -34,30 +68,37 @@ function painStreak_(id, date, W) {
 }
 
 /**
- * Flags in plain English, each with a suggested action.
- * sev 3 = act before training, 2 = needs attention, 1 = worth knowing.
+ * Flags in plain English: facts, no advice (the staff decide).
+ * sev 3 = act now, 2 = review, 1 = worth knowing.
  */
 function assess_(w, rpe, base, painDays) {
-  const f = [];
-  const add = (code, sev, label, detail, action) => f.push({ code: code, sev: sev, label: label, detail: detail, action: action });
+  const f = [], z = zScores_(w, rpe, base);
+  const band = v => v === null ? 0 : v <= -Z_ACT ? 3 : v <= -Z_REVIEW ? 2 : 0; // lower = worse than usual
+  const zTxt = (k, v) => z[k] === null ? '' : ' \u00b7 z ' + fmtZ_(z[k]) + ' (usual ' + round1_(base[k]) + ')';
+  const add = (code, sev, label, detail) => f.push({ code: code, sev: sev, label: label, detail: detail });
   if (w) {
-    if (w.ready === 'No') add('unable', 3, 'Unable to train', 'Said they can\u2019t train today', 'Speak to them before training');
+    if (w.ready === 'No') add('unable', 3, 'Unable to train', 'Said they can\u2019t train today');
     if (w.pain === 'Yes') {
       const loc = [w.loc1, w.loc2].filter(Boolean).join(' & ');
       add('pain', painDays >= 3 ? 3 : 2, 'Pain' + (loc ? ' \u2014 ' + loc : ''),
-        painDays >= 3 ? 'Pain on ' + painDays + ' of the last 5 days' : 'Reported today', 'Refer to medical');
+        painDays >= 3 ? 'Pain on ' + painDays + ' of the last 5 days' : 'Reported today');
     }
-    if (w.sleep !== null && w.sleep <= 2) add('sleep', 2, 'Poor sleep', 'Sleep quality ' + w.sleep + '/5', 'Ask about sleep; consider lighter load');
-    else if (w.sleep !== null && base.n >= 5 && base.sleep - w.sleep >= 1.5)
-      add('sleep', 1, 'Sleep below usual', w.sleep + '/5 vs usual ' + round1_(base.sleep), 'Keep an eye on it');
-    if (w.hours !== null && w.hours < 6) add('hours', 1, 'Short sleep', w.hours + ' hours', 'Keep an eye on it');
-    if (w.fatigue !== null && w.fatigue <= 2) add('fatigue', 2, 'High fatigue', 'Fatigue ' + w.fatigue + '/5', 'Consider reducing load');
-    else if (w.fatigue !== null && base.n >= 5 && base.fatigue - w.fatigue >= 1.5)
-      add('fatigue', 1, 'More tired than usual', w.fatigue + '/5 vs usual ' + round1_(base.fatigue), 'Keep an eye on it');
-    if (w.stress === 'Yes') add('stress', 1, 'Stress reported', 'Said they feel stressed', 'Informal check-in');
+    // Each item: the plain answer and the player's own z-score; the higher of the two decides the band.
+    const item = (k, absSev, absLabel, zLabel, detail) => {
+      const zs = band(z[k]), sev = Math.max(absSev, zs);
+      if (sev) add(k, sev, absSev >= zs ? absLabel : zLabel, detail + zTxt(k));
+    };
+    if (w.sleep !== null) item('sleep', w.sleep <= 2 ? 2 : 0, 'Poor sleep', 'Sleep quality well below usual', 'Sleep quality ' + w.sleep + '/5');
+    if (w.hours !== null) item('hours', w.hours < 6 ? 1 : 0, 'Short sleep', 'Sleep hours well below usual', w.hours + ' hours');
+    if (w.fatigue !== null) item('fatigue', w.fatigue <= 2 ? 2 : 0, 'High fatigue', 'More fatigued than usual', 'Fatigue ' + w.fatigue + '/5');
+    if (band(z.total)) add('wellness', band(z.total), 'Overall wellness below usual', 'Wellness z ' + fmtZ_(z.total) + ' (sleep, hours and fatigue together)');
+    if (w.stress === 'Yes') add('stress', 1, 'Stress reported', 'Said they feel stressed');
   }
-  if (rpe !== null && rpe !== undefined && base.nr >= 3 && rpe - base.rpe >= 3)
-    add('rpe', 1, 'Session felt much harder', 'RPE ' + rpe + ' vs usual ' + round1_(base.rpe), 'Review session demands');
+  // RPE: higher than usual = the session felt harder. Before 7 earlier scores, the old rule (3+ above usual) stands in.
+  if (rpe !== null && rpe !== undefined) {
+    if (z.rpe !== null) { const b = z.rpe >= Z_ACT ? 3 : z.rpe >= Z_REVIEW ? 2 : 0; if (b) add('rpe', b, 'Session felt harder than usual', 'RPE ' + rpe + zTxt('rpe')); }
+    else if (base.nr >= 3 && rpe - base.rpe >= 3) add('rpe', 1, 'Session felt much harder', 'RPE ' + rpe + ' vs usual ' + round1_(base.rpe));
+  }
   f.sort((a, b) => b.sev - a.sev);
   return f;
 }
@@ -85,7 +126,8 @@ function buildDay_(date, players, W, R, days) {
       flags: flags, score: score, attention: score >= 2,
       missingW: day.type === 'training' && !w,
       missingR: rpeExpected && rpe === null,
-      usual: { sleep: round1_(base.sleep), fatigue: round1_(base.fatigue), hours: round1_(base.hours), rpe: round1_(base.rpe) }
+      usual: { sleep: round1_(base.sleep), fatigue: round1_(base.fatigue), hours: round1_(base.hours), rpe: round1_(base.rpe) },
+      z: zScores_(w, rpe, base)
     };
   });
   const wDone = rows.filter(r => r.w).length;
@@ -147,7 +189,7 @@ function buildProfile_(p, endDate, W, R, days) {
   for (let i = 55; i >= 0; i--) {
     const d = addDays_(endDate, -i), w = W.get(d + '|' + p.id) || null, r = R.get(d + '|' + p.id);
     const base = baseline_(p.id, d, W, R, 28);
-    series.push({ date: d, type: dayInfo_(d, days).type, w: publicWellbeing_(w), rpe: r ? r.rpe : null, flags: assess_(w, r ? r.rpe : null, base, painStreak_(p.id, d, W)) });
+    series.push({ date: d, type: dayInfo_(d, days).type, w: publicWellbeing_(w), rpe: r ? r.rpe : null, flags: assess_(w, r ? r.rpe : null, base, painStreak_(p.id, d, W)), z: zScores_(w, r ? r.rpe : null, base) });
   }
   const periods = {};
   [7, 14, 28].forEach(n => {
