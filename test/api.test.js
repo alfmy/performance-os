@@ -206,3 +206,37 @@ test('JSON API: whitelist, errors, player and staff flows', () => {
   assert.match(post('getPlayerLinks', S).v[0].url, /^https:\/\/example\.github\.io\/pos\/\?p=/);
   assert.equal(post('setAppUrl', S, 'javascript:alert(1)').ok, false);
 });
+
+test('squad management: add 8 more players, switch off, reset link', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  let l;
+  for (let i = 23; i <= 30; i++) l = g.call('addPlayer', S, 'New Player ' + i);
+  assert.equal(l.filter(p => p.active).length, 30);
+  const np = l.find(p => p.name === 'New Player 30');
+  assert.equal(np.id, 'P30');
+  assert.ok(new URL(np.url).searchParams.get('token').length >= 30);
+  assert.equal(g.call('getDashboard', S, '').summary.active, 30);
+  const t30 = new URL(np.url).searchParams.get('token');
+  assert.equal(g.call('checkinState', t30).next, 'wellness');
+  assert.throws(() => g.call('addPlayer', S, 'new player 30'), /already exists/);
+  assert.throws(() => g.call('addPlayer', S, '  '), /name/);
+  // reset: old link dies, new link works
+  l = g.call('resetPlayerLink', S, 'P30');
+  const t30b = new URL(l.find(p => p.id === 'P30').url).searchParams.get('token');
+  assert.notEqual(t30, t30b);
+  assert.throws(() => g.call('checkinState', t30), /Invalid link/);
+  assert.equal(g.call('checkinState', t30b).next, 'wellness');
+  // switch off: link stops, history kept, dashboard count drops
+  g.call('submitCheckin', tok(1), Object.assign({}, W));
+  g.call('updatePlayer', S, 'P01', { active: false });
+  assert.throws(() => g.call('checkinState', tok(1)), /Invalid link/);
+  assert.equal(g.call('getDashboard', S, '').summary.active, 29);
+  assert.ok(g.sheets.Wellbeing.data.some(r => r[2] === 'P01'));
+  g.call('updatePlayer', S, 'P01', { active: true });
+  assert.equal(g.call('checkinState', tok(1)).wellbeingDone, true);
+  assert.throws(() => g.call('addPlayer', tok(2), 'X'), /AUTH/);
+  // formula injection in names
+  l = g.call('addPlayer', S, '=HYPERLINK("x")');
+  assert.ok(l.some(p => p.name === '=HYPERLINK("x")'));
+});

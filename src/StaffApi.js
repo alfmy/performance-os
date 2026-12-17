@@ -140,6 +140,76 @@ function getPlayerLinks(session) {
   return players_().filter(p => p.active).map(p => ({ id: p.id, name: p.name, url: playerUrl_(p) }));
 }
 
+/* ---------- Squad management ---------- */
+
+function newPlayerToken_() { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, randomToken_())).replace(/=+$/, '').slice(0, 32); }
+
+function nextPlayerId_(ps) {
+  let prefix = 'P', width = 2, max = 0;
+  ps.forEach(p => { const m = p.id.match(/^(\D*)(\d+)$/); if (m) { prefix = m[1]; width = Math.max(width, m[2].length); max = Math.max(max, Number(m[2])); } });
+  let id;
+  do { max++; id = prefix + String(max).padStart(width, '0'); } while (ps.some(p => p.id === id));
+  return id;
+}
+
+/** Public (staff): every player, active or not, with their link. */
+function listPlayers(session) {
+  const me = requireStaff_(session);
+  audit_(me.email, 'Viewed player links', '');
+  return players_().map(p => ({ id: p.id, name: p.name, active: p.active, url: p.active ? playerUrl_(p) : '' }));
+}
+
+/** Public (staff): add a player with a fresh private link. */
+function addPlayer(session, name) {
+  const me = requireStaff_(session);
+  name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) throw Error('Enter the player\u2019s name.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let id;
+  try {
+    const ps = players_();
+    if (ps.some(p => p.name.toLowerCase() === name.toLowerCase())) throw Error('A player with that name already exists.');
+    id = nextPlayerId_(ps);
+    sheet_(SHEETS.players).appendRow([id, safeText_(name), true, newPlayerToken_()]);
+  } finally { lock.releaseLock(); }
+  audit_(me.email, 'Player added', id + ' ' + name);
+  return listPlayers(session);
+}
+
+function playerRow_(id) {
+  const t = sheet_(SHEETS.players), vals = t.getDataRange().getValues();
+  const i = vals.findIndex((r, k) => k > 0 && String(r[0]) === String(id));
+  if (i < 0) throw Error('Player not found');
+  return { t: t, row: i + 1, name: String(vals[i][1]) };
+}
+
+/** Public (staff): rename / switch a player on or off. History is always kept. */
+function updatePlayer(session, id, patch) {
+  const me = requireStaff_(session);
+  patch = patch || {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const r = playerRow_(id);
+    if (patch.name !== undefined) {
+      const name = String(patch.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!name) throw Error('Enter the player\u2019s name.');
+      r.t.getRange(r.row, 2).setValue(safeText_(name));
+    }
+    if (patch.active !== undefined) r.t.getRange(r.row, 3).setValue(patch.active === true);
+  } finally { lock.releaseLock(); }
+  audit_(me.email, 'Player updated', id + ' ' + JSON.stringify(patch));
+  return listPlayers(session);
+}
+
+/** Public (staff): cancel a player's link and issue a new one (e.g. a link was forwarded). */
+function resetPlayerLink(session, id) {
+  const me = requireStaff_(session);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { const r = playerRow_(id); r.t.getRange(r.row, 4).setValue(newPlayerToken_()); } finally { lock.releaseLock(); }
+  audit_(me.email, 'Player link reset', id);
+  return listPlayers(session);
+}
+
 /** Public (owner): point player links at the standalone app ('' = back to the script URL). */
 function setAppUrl(session, url) {
   const me = requireStaff_(session, true);
