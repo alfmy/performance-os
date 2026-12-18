@@ -52,9 +52,11 @@ shirt numbers/bullets removed, existing names skipped), copy or reset links, swi
 
 ## Staff access
 
-Settings → Staff access (owner): enter name + email → **Send invite**. They get an email to choose their own password
-(link valid 3 days; **Resend** if needed). "Forgot password?" on the sign-in screen emails a 1-hour reset link.
-Emails go out from the Google account that deployed the script (MailApp; Workspace limit about 1,500 a day).
+Settings → Staff access (owner): enter name + email → **Add and share invite** → send the link (WhatsApp, your own
+Outlook, text…). They open it and choose their own password (link works once, 3 days). Forgot password: the owner taps
+**Reset password** next to their name and shares the new link (works once, 24 hours). Owner locked out: run
+`ownerResetLink` in the Apps Script editor and open the link in the Execution log.
+The app sends no email: the club's mail is on Outlook and its domain does not allow Google to send as @ga-eagles.nl.
 
 ## Reminders (phone notifications)
 

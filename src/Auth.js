@@ -179,8 +179,9 @@ function addStaff(session, email, name, password) {
     saveStaff_(l);
   } finally { lock.releaseLock(); }
   audit_(me.email, 'Staff added', email);
-  if (invite) sendPwLink_(staffList_().find(x => x.email === email), 'invite', me.name);
-  return listStaff(session);
+  const l = listStaff(session);
+  if (invite) { const link = staffLink(session, email); l.forEach(u => { if (u.email === email) u.link = link; }); }
+  return l;
 }
 
 function removeStaff(session, email) {
@@ -217,61 +218,45 @@ function signOutEveryone(session) {
   return true;
 }
 
-/* ---------- Email: staff invites and password resets ---------- */
-// One-time links: staff.html#set=<token>. Only a hash of the token is stored; it works once and expires.
-const INVITE_HOURS = 72, RESET_HOURS = 1;
+/* ---------- Staff invites and password resets: one-time links the owner shares ---------- */
+// The club's mail runs on Outlook and its domain does not let Google send as @ga-eagles.nl, so the app sends no email.
+// The owner shares the link (WhatsApp, their own Outlook…). Link: staff.html#set=<token>; only a hash is stored.
+const INVITE_HOURS = 72, RESET_HOURS = 24;
 
 function staffPageUrl_() {
   const app = typeof appUrl_ === 'function' ? appUrl_() : '';
   return app ? app.replace(/[^/]*$/, '') + 'staff.html' : ScriptApp.getService().getUrl();
 }
-function sendPwLink_(u, kind, by) {
+function makePwLink_(u, kind) {
   const token = randomToken_(), hrs = kind === 'invite' ? INVITE_HOURS : RESET_HOURS, P = props_();
   Object.keys(P.getProperties()).forEach(k => { // one live link per person; drop expired ones
     if (k.indexOf('pwset:') !== 0) return;
     try { const v = JSON.parse(P.getProperty(k)); if (v.e === u.email || v.x < Date.now()) P.deleteProperty(k); } catch (e) { P.deleteProperty(k); }
   });
   P.setProperty('pwset:' + sha_(token), JSON.stringify({ e: u.email, x: Date.now() + hrs * 3600e3, k: kind }));
-  const url = staffPageUrl_() + '#set=' + token, club = 'Go Ahead Eagles';
-  const first = String(u.name || '').split(' ')[0] || 'there';
-  const subject = kind === 'invite' ? 'Your access to ' + club + ' Performance' : 'Reset your ' + club + ' Performance password';
-  const line = kind === 'invite'
-    ? (by ? by + ' has' : 'You have been') + ' given you access to the ' + club + ' wellness and RPE dashboard. Choose your password to get started.'
-    : 'Someone (hopefully you) asked to reset your password. If it wasn\u2019t you, ignore this email: nothing changes.';
-  const note = kind === 'invite' ? 'This link works once and expires in 3 days.' : 'This link works once and expires in 1 hour.';
-  const btn = kind === 'invite' ? 'Choose my password' : 'Reset my password';
-  const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  MailApp.sendEmail({
-    to: u.email, subject: subject, name: club + ' Performance',
-    body: 'Hi ' + first + ',\n\n' + line + '\n\n' + url + '\n\n' + note,
-    htmlBody: '<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;color:#222;max-width:480px">'
-      + '<p>Hi ' + esc(first) + ',</p><p>' + esc(line) + '</p>'
-      + '<p style="margin:24px 0"><a href="' + esc(url) + '" style="background:#B8061A;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:600;display:inline-block">' + btn + '</a></p>'
-      + '<p style="color:#777;font-size:13px">' + note + '<br>Or copy this address: ' + esc(url) + '</p></div>'
-  });
-  audit_(by || u.email, kind === 'invite' ? 'Invite emailed' : 'Password reset emailed', u.email);
+  return staffPageUrl_() + '#set=' + token;
 }
 
-/** Owner: send a pending staff member a fresh invite. */
-function resendInvite(session, email) {
+/** Owner: a one-time link for a staff member — an invite if they haven't chosen a password yet, otherwise a reset. */
+function staffLink(session, email) {
   const me = requireStaff_(session, true);
   const u = staffList_().find(x => x.email === normEmail_(email));
   if (!u) throw Error('Staff member not found.');
-  if (u.hash) throw Error(u.name + ' has already set a password. They can use \u201cForgot password\u201d.');
-  sendPwLink_(u, 'invite', me.name);
-  return listStaff(session);
+  if (u.email === me.email) throw Error('Use Change password for your own account.');
+  const kind = u.hash ? 'reset' : 'invite';
+  const url = makePwLink_(u, kind);
+  audit_(me.email, kind === 'invite' ? 'Invite link made' : 'Reset link made', u.email);
+  return { url: url, kind: kind, name: u.name, email: u.email, hours: kind === 'invite' ? INVITE_HOURS : RESET_HOURS };
 }
 
-/** Public: email a reset link. Always answers the same, so it can't be used to find out who has access. */
-function requestPasswordReset(email) {
-  let e; try { e = normEmail_(email); } catch (err) { return true; }
-  const c = CacheService.getScriptCache(), k = 'pwreq:' + sha_(e);
-  if (c.get(k)) return true;              // one email per address per 10 minutes
-  c.put(k, '1', 600);
-  const u = staffList_().find(x => x.email === e);
-  if (u) { try { sendPwLink_(u, u.hash ? 'reset' : 'invite', ''); } catch (err) { console.error(err); } }
-  else audit_(e, 'Password reset asked (no account)', '');
-  return true;
+/** Editor only (owner locked out): run it and copy the link from the Execution log. */
+function ownerResetLink() {
+  const o = staffList_().find(x => x.role === 'owner');
+  if (!o) throw Error('No owner account yet.');
+  const url = makePwLink_(o, 'reset');
+  audit_('script editor', 'Owner reset link made', o.email);
+  Logger.log('Open this within 24 hours to choose a new password for ' + o.email + ':\n' + url);
+  return url;
 }
 
 /** Public: check a one-time link before showing the form. */

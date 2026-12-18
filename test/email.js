@@ -1,4 +1,4 @@
-// Staff invite / forgot-password flow in the standalone app. node test/email.js <outdir>
+// Staff invite / reset-link flow in the standalone app (links are shared by the owner, no email). node test/email.js <outdir>
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const { create, seed, fmt, TZ } = require('./gas');
@@ -34,26 +34,32 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   await p.fill('#code', g.props.setupCode); await p.fill('#nm', 'Alf'); await p.fill('#em', 'alf@club.nl'); await p.fill('#pw', 'demo-password-1'); await p.click('#lb');
   await p.waitForSelector('.kpis'); await p.click('#settingsBtn'); await p.waitForSelector('#addStaff');
   await p.fill('#sName', 'Sam Coach'); await p.fill('#sEmail', 'sam@club.nl'); await p.click('#sGo');
-  await p.waitForSelector('[data-resend]'); await p.locator('#addStaff').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
-  await shot(p, 'email-1-invited');
-  const link = local(g.mails[0].body);
-  // colleague opens the email link
-  p = await newCtx();
-  await p.goto(link); await p.waitForSelector('#np1');
-  const cleaned = !(await p.evaluate(() => location.hash));
-  await shot(p, 'email-2-welcome');
-  await p.fill('#np1', 'sams-password-1'); await p.fill('#np2', 'sams-password-1'); await p.click('#sb');
-  await p.waitForSelector('.kpis');
-  // later: forgot password
-  p = await newCtx();
-  await p.goto('http://localhost:8766/staff.html'); await p.waitForSelector('#forgot');
-  await p.fill('#em', 'sam@club.nl'); await p.click('#forgot'); await p.waitForSelector('#fem');
-  await p.click('#fb'); await p.waitForSelector('#back2'); await shot(p, 'email-3-check-inbox');
-  const reset = local(g.mails[1].body);
-  await p.goto(reset); await p.waitForSelector('#np1');
-  await p.fill('#np1', 'another-password'); await p.fill('#np2', 'another-password'); await p.click('#sb'); await p.waitForSelector('.kpis');
+  await p.waitForSelector('#shareMenu'); await p.waitForTimeout(300);
+  await shot(p, 'staff-1-share-invite');
+  const inviteMail = await p.getAttribute('#shareMenu a[href^="mailto:"]', 'href');
+  const link = local(decodeURIComponent(inviteMail));
+  await p.mouse.click(5, 5);
+  // colleague opens the link
+  let q = await newCtx();
+  await q.goto(link); await q.waitForSelector('#np1');
+  const cleaned = !(await q.evaluate(() => location.hash));
+  await shot(q, 'staff-2-welcome');
+  await q.fill('#np1', 'sams-password-1'); await q.fill('#np2', 'sams-password-1'); await q.click('#sb');
+  await q.waitForSelector('.kpis');
+  // later: forgot password -> ask the owner; owner makes a reset link
+  q = await newCtx();
+  await q.goto('http://localhost:8766/staff.html'); await q.waitForSelector('#forgot');
+  await q.click('#forgot'); await q.waitForSelector('#back'); await shot(q, 'staff-3-forgot');
+  await p.click('#drClose').catch(() => {}); await p.waitForTimeout(400); await p.click('#settingsBtn');
+  await p.waitForSelector('[data-slink="sam@club.nl"]');
+  p.once('dialog', d => d.accept());
+  await p.click('[data-slink="sam@club.nl"]'); await p.waitForSelector('#shareMenu');
+  await shot(p, 'staff-4-reset-link');
+  const reset = local(decodeURIComponent(await p.getAttribute('#shareMenu a[href^="mailto:"]', 'href')));
+  await q.goto(reset); await q.waitForSelector('#np1');
+  await q.fill('#np1', 'another-password'); await q.fill('#np2', 'another-password'); await q.click('#sb'); await q.waitForSelector('.kpis');
   // used link again
-  p = await newCtx(); await p.goto(reset); await p.waitForSelector('#again'); await shot(p, 'email-4-expired');
-  console.log({ mails: g.mails.map(m => m.to + ' | ' + m.subject), cleaned, errors: errors.length ? errors : 'No browser errors' });
+  q = await newCtx(); await q.goto(reset); await q.waitForSelector('#again'); await shot(q, 'staff-5-expired');
+  console.log({ mails: g.mails.length, cleaned, errors: errors.length ? errors : 'No browser errors' });
   await b.close(); srv.close();
 })();
