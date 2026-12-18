@@ -37,10 +37,12 @@ const fmtDay = (d, opts) => { const [y,m,dd] = d.split('-').map(Number); return 
 const shortDay = d => fmtDay(d, {weekday:'short', day:'numeric', month:'short'});
 function addDays(d, n){ const [y,m,dd] = d.split('-').map(Number); return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10); }
 const tip = t => '<button type="button" class="tip" data-tip="'+esc(t)+'" aria-label="'+esc(t)+'">i</button>';
+// Quiet help: the label itself carries a dotted underline; hover or tap shows the explanation.
+const qtip = (label, t, cls) => '<span class="hint' + (cls ? ' ' + cls : '') + '" tabindex="0" role="button" data-tip="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '</span>';
 
 // tap-to-show tooltips on touch
 document.addEventListener('click', e => {
-  const t = e.target.closest('.tip');
+  const t = e.target.closest('.tip, span.hint');
   document.querySelectorAll('.show-tip').forEach(x => { if (x !== t) x.classList.remove('show-tip'); });
   if (t) { e.stopPropagation(); t.classList.toggle('show-tip'); }
 }, true);
@@ -144,13 +146,13 @@ function render(){
     + tabs(d)
     + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
     + kpis(d)
-    + '<div class="tgrid"><section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section>'
+    + '<div class="tgrid"><section class="sec" id="attSec"><div class="sec-h"><h2>' + qtip('Needs attention', 'Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section>'
     + '<aside class="sec side" id="sideSec">' + sidePanel(d) + '</aside></div></div>'
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
-    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance ' + tip('Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
-    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2></div><div class="trends" id="trends"></div></section></div>'
+    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>' + qtip('Squad at a glance', 'Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
+    + '<section class="sec"><div class="sec-h"><h2>' + qtip('Squad trends', 'Daily squad averages up to the selected date. Rest days are skipped.') + '</h2></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   document.body.dataset.view = S.tab;
@@ -217,12 +219,12 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</div>';
+    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.', 'tip-right') + '</span>' + pill + hint + btn + '</div>';
   }
-  return '<div class="ctl"><span class="lab">Day</span><div class="seg" role="group" aria-label="Day type">'
+  return '<div class="ctl"><span class="lab">' + qtip('Day', 'Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
     + '<button type="button" data-day="rest" aria-pressed="' + (d.day.type === 'rest') + '" ' + dis + '>Rest</button></div>'
-    + tip('Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</div>' + rpeCtl;
+    + '</div>' + rpeCtl;
 }
 
 function kpis(d){
@@ -254,7 +256,7 @@ function kpis(d){
 }
 function card(label, val, sub, help, go, pct){
   const v = go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>';
-  return '<div class="kpi"><div class="k-lab">' + label + tip(help) + '</div>'
+  return '<div class="kpi"><div class="k-lab">' + qtip(label, help, 'tip-below tip-left') + '</div>'
     + '<div class="k-main">' + (pct != null ? ring(pct) : '') + v + '</div>'
     + '<div class="k-sub">' + sub + '</div></div>';
 }
@@ -379,7 +381,7 @@ function renderTable(){
   const {k, dir} = S.sort;
   const sv = (r, k) => S.zview && ['sleep', 'hours', 'fatigue', 'rpe'].includes(k) ? (r.z[k] == null ? (k === 'rpe' ? -99 : 99) * -dir : r.z[k]) : sortVal(r, k);
   rows.sort((a, b) => { const x = sv(a, k), y = sv(b, k); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.name.localeCompare(b.name); });
-  const head = '<thead><tr>' + COLS.map(c => '<th ' + (k === c.k ? 'aria-sort="' + (dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-sort="' + c.k + '">' + c.l + (k === c.k ? (dir > 0 ? ' \u2191' : ' \u2193') : '') + '</button>' + (c.t ? tip(c.t) : '') + '</th>').join('') + '</tr></thead>';
+  const head = '<thead><tr>' + COLS.map(c => '<th ' + (k === c.k ? 'aria-sort="' + (dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-sort="' + c.k + '"' + (c.t ? ' class="hint tip-below' + (c.k === 'rpe' || c.k === 'ready' ? ' tip-right' : '') + '" data-tip="' + esc(c.t) + '"' : '') + '>' + c.l + (k === c.k ? (dir > 0 ? ' \u2191' : ' \u2193') : '') + '</button></th>').join('') + '</tr></thead>';
   const body = rows.map(r => {
     const w = r.w;
     const st = d.day.type === 'rest' ? '<span class="chip neutral">' + ICON.moon + 'Rest</span>'
@@ -653,7 +655,7 @@ function renderProfile(){
     const good = better === 'up' ? d > 0 : better === 'down' ? d < 0 : null;
     return (d > 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(d) + ' vs previous ' + n + ' days' + (good === null ? '' : good ? ' (better)' : ' (worse)');
   };
-  const stat = (l, v, unit, d, help) => '<div class="card stat"><div class="s-l">' + l + (help ? tip(help) : '') + '</div><div class="s-v num">' + (v == null ? '\u2013' : v + '<span class="muted" style="font-size:13px">' + unit + '</span>') + '</div><div class="s-d">' + esc(d) + '</div></div>';
+  const stat = (l, v, unit, d, help) => '<div class="card stat"><div class="s-l">' + (help ? qtip(l, help) : l) + '</div><div class="s-v num">' + (v == null ? '\u2013' : v + '<span class="muted" style="font-size:13px">' + unit + '</span>') + '</div><div class="s-d">' + esc(d) + '</div></div>';
   const ser = p.series.slice(-n);
   const pts = f => ser.map(x => ({ x: shortDay(x.date), long: fmtDay(x.date, {weekday:'short', day:'numeric', month:'long'}), y: f(x), note: x.type === 'rest' ? 'Rest day' : (!x.w && f(x) == null ? 'No check-in' : '') }));
   const today = last.w || last.rpe != null
@@ -684,7 +686,7 @@ function renderProfile(){
       + stat('Pain days', c.painDays, '', c.stressDays + ' stress \u00b7 ' + c.unableDays + ' unable to train')
     + '</div>'
     + '<div class="trends" style="grid-template-columns:1fr 1fr">'
-      + '<div class="card chart" style="grid-column:1/-1"><h3>Wellness z ' + tip('Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2], marks:[-1.5,-2], h:140, fmt: v => fmtZ(v)}) + '</div>'
+      + '<div class="card chart" style="grid-column:1/-1"><h3>' + qtip('Wellness z', 'Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2], marks:[-1.5,-2], h:140, fmt: v => fmtZ(v)}) + '</div>'
       + '<div class="card chart"><h3>Sleep quality</h3>' + lineChart(pts(x => x.w && x.w.sleep), {label:'Sleep quality', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Fatigue</h3>' + lineChart(pts(x => x.w && x.w.fatigue), {label:'Fatigue', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Sleep hours</h3>' + lineChart(pts(x => x.w && x.w.hours), {label:'Sleep hours', min:0, max:12, ticks:[0,6,12]}) + '</div>'
@@ -754,7 +756,7 @@ function planRow(key, label, sub, p, badge){
     + '<label class="pt"' + (rest ? ' style="visibility:hidden"' : '') + '><span>RPE closes</span><input type="time" class="field ptime" data-pt="closeAt" aria-label="' + esc(label) + ' RPE closes" value="' + esc(p.closeAt || '') + '"' + (rest ? ' style="visibility:hidden"' : '') + '></label>'
     + '<div class="pbadge">' + (badge || '') + '</div></div>';
 }
-const PLAN_HEAD = '<div class="prow phead"><span>Date</span><span>Day</span><span>Wellness opens ' + tip('Leave empty to open from midnight.') + '</span><span>Wellness closes ' + tip('Optional. Wellness always closes when RPE opens.') + '</span><span>RPE opens ' + tip('Leave empty if you\u2019d rather press Release RPE on the dashboard yourself.') + '</span><span>RPE closes ' + tip('Optional. Leave empty to close it by hand.') + '</span><span></span></div>';
+const PLAN_HEAD = '<div class="prow phead"><span>Date</span><span>Day</span><span>' + qtip('Wellness opens', 'Leave empty to open from midnight.') + '</span><span>' + qtip('Wellness closes', 'Optional. Wellness always closes when RPE opens.') + '</span><span>' + qtip('RPE opens', 'Leave empty if you\u2019d rather press Release RPE on the dashboard yourself.') + '</span><span>' + qtip('RPE closes', 'Optional. Leave empty to close it by hand.') + '</span><span></span></div>';
 function readRow(row){
   const v = k => row.querySelector('[data-pt="' + k + '"]').value;
   return { type: row.querySelector('[data-ptype][aria-pressed="true"]').dataset.ptype, wOpen: v('wOpen'), wClose: v('wClose'), openAt: v('openAt'), closeAt: v('closeAt') };
@@ -813,7 +815,7 @@ function renderPlan(pl){
         + '<div class="pacts">' + (sel.source === 'custom' ? '<button type="button" class="btn ghost sm" id="pReset">Back to weekly default</button>' : '') + '<button type="button" class="btn secondary sm" id="pCancel">Cancel</button><button type="button" class="btn sm" id="pSave">Save</button></div></div>'
       : '<p class="muted small" style="margin:10px 2px 0">Click a day to set its times. Scheduled questionnaires open and close on their own, and players with reminders get a notification. <b>Not scheduled</b>: wellness is open all day, and RPE only opens when you press <b>Release RPE</b> on the dashboard.</p>')
     + '</div>'
-    + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"' + (S.weekOpen ? ' open' : '') + '><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>';
+    + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"' + (S.weekOpen ? ' open' : '') + '><summary style="cursor:pointer;font-weight:650">' + qtip('Weekly default', 'Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>';
   $('calPrev').onclick = () => { S.planMonth = prevM; S.planSel = null; renderPlan(S.plan); };
   $('calNext').onclick = () => { S.planMonth = nextM; S.planSel = null; renderPlan(S.plan); };
   $('planBody').querySelectorAll('[data-day]').forEach(c => c.onclick = () => { S.planSel = c.dataset.day === S.planSel ? null : c.dataset.day; renderPlan(S.plan); if ($('pedit')) $('pedit').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
@@ -902,14 +904,14 @@ function openSettings(){
   const owner = S.user.role === 'owner', admin = owner || S.user.role === 'admin';
   dr.innerHTML = '<div class="dr-h"><h2>Settings</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b">'
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>' + esc(S.user.name) + '</h3><p class="muted small">' + esc(S.user.email) + ' \u00b7 ' + (owner ? 'Owner' : admin ? 'Admin' : 'Staff') + '</p></div><div style="display:flex;gap:6px">' + (window.driver ? '<button class="btn secondary sm" id="tourAgain">Tour</button>' : '') + '<button class="btn secondary sm" id="logout">Sign out</button></div></div></div>'
-    + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px"><h3>Players ' + tip('Each player has a private link: anyone with it can submit as that player. If a link is shared by mistake, use Reset link \u2014 the old one stops working.') + '</h3><button class="btn sm" id="loadLinks">Manage players</button></div><div class="list" id="links"><p class="muted small">Add players, switch them off, and copy or reset their links.</p></div></div>'
-    + '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Reminders ' + tip('Players who turn on reminders in their app get a phone notification when a questionnaire opens, and again 15 minutes before it closes if they haven\u2019t answered. Times come from the Plan.') + '</h3><div id="remindBox"><span class="spinner"></span></div></div>'
-    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Staff access ' + tip('Admins can add staff and send invite and password-reset links, so someone can help when the owner is away. Only the owner makes admins.') + '</h3><div class="list" id="staff"><span class="spinner"></span></div>'
+    + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px"><h3>' + qtip('Players', 'Each player has a private link: anyone with it can submit as that player. If a link is shared by mistake, use Reset link \u2014 the old one stops working.') + '</h3><button class="btn sm" id="loadLinks">Manage players</button></div><div class="list" id="links"><p class="muted small">Add players, switch them off, and copy or reset their links.</p></div></div>'
+    + '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Reminders', 'Players who turn on reminders in their app get a phone notification when a questionnaire opens, and again 15 minutes before it closes if they haven\u2019t answered. Times come from the Plan.') + '</h3><div id="remindBox"><span class="spinner"></span></div></div>'
+    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Staff access', 'Admins can add staff and send invite and password-reset links, so someone can help when the owner is away. Only the owner makes admins.') + '</h3><div class="list" id="staff"><span class="spinner"></span></div>'
       + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sFirst" placeholder="First name" required autocomplete="off"><input class="field" id="sLast" placeholder="Surname" autocomplete="off"></div><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off" style="margin-top:8px">'
       + '<details style="margin-top:8px"><summary class="link small" style="cursor:pointer">Or set a temporary password yourself</summary><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" style="margin-top:8px" autocomplete="off"></details>'
       + '<button class="btn sm" id="sGo" style="margin-top:10px">Add and share invite</button><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
-    + (owner ? '<form class="card" style="padding:16px" id="appUrlForm" data-savewith="form" data-savename="Player app address"><h3>Player app address ' + tip('Where player links point. Leave empty to use this Google page. Copy links again after changing it.') + '</h3><input class="field" id="appUrl" type="url" placeholder="https://\u2026github.io/\u2026/" style="margin-top:10px" value="' + esc(S.appUrl || '') + '"><button class="btn sm" style="margin-top:10px">Save address</button><p class="formerr" id="auErr"></p></form>' : '')
+    + (owner ? '<form class="card" style="padding:16px" id="appUrlForm" data-savewith="form" data-savename="Player app address"><h3>' + qtip('Player app address', 'Where player links point. Leave empty to use this Google page. Copy links again after changing it.') + '</h3><input class="field" id="appUrl" type="url" placeholder="https://\u2026github.io/\u2026/" style="margin-top:10px" value="' + esc(S.appUrl || '') + '"><button class="btn sm" style="margin-top:10px">Save address</button><p class="formerr" id="auErr"></p></form>' : '')
     + (owner ? '<div class="card" style="padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>Sign out all devices</h3><p class="muted small">Use if a device is lost.</p></div><button class="btn danger sm" id="outAll">Sign out all</button></div>' : '')
     + '</div>';
   document.body.append(scrim, dr);
@@ -1046,11 +1048,11 @@ function bindDash(){
   $('tbl').onclick = e => {
     const s = e.target.closest('[data-sort]');
     if (s) { const k = s.dataset.sort; S.sort = S.sort.k === k ? {k, dir: -S.sort.dir} : {k, dir: k === 'name' ? 1 : -1}; renderTable(); return; }
-    if (e.target.closest('.tip')) return;
+    if (e.target.closest('.tip, span.hint')) return;
     const tr = e.target.closest('tr[data-player]'); if (tr) openProfile(tr.dataset.player);
   };
   $('tbl').onkeydown = e => { const tr = e.target.closest('tr[data-player]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openProfile(tr.dataset.player); } };
-  $('attSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c && !e.target.closest('.tip')) openProfile(c.dataset.player); };
+  $('attSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c && !e.target.closest('.tip, span.hint')) openProfile(c.dataset.player); };
   if ($('sideSec')) $('sideSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c) openProfile(c.dataset.player); };
 }
 
