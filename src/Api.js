@@ -14,7 +14,7 @@ const API_FUNCTIONS = {
   getPlayerLinks: 1, setAppUrl: 1, getSystemInfo: 1,
   listPlayers: 1, addPlayer: 1, addPlayers: 1, updatePlayer: 1, setPlayersActive: 1, resetPlayerLink: 1,
   listStaff: 1, addStaff: 1, removeStaff: 1, changePassword: 1, signOutEveryone: 1,
-  resendInvite: 1, requestPasswordReset: 1, checkPwLink: 1, staffSetPassword: 1,
+  staffLink: 1, checkPwLink: 1, staffSetPassword: 1,
   savePushToken: 1, removePushToken: 1, getPushInfo: 1, sendTestPush: 1, setPushPaused: 1
 };
 function doPost(e) {
