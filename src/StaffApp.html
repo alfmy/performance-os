@@ -178,7 +178,7 @@ function fitTable(){
 window.addEventListener('resize', () => { clearTimeout(fitTable._h); fitTable._h = setTimeout(fitTable, 120); });
 function setTab(k, opts){
   if (!TABS.some(t => t[0] === k)) return;
-  S.tab = k; document.body.dataset.view = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
+  S.tab = k; document.body.dataset.view = k; requestAnimationFrame(mountCharts); try { localStorage.setItem('pos_tab', k); } catch(e){}
   TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
   if (k === 'squad') requestAnimationFrame(fitTable);
   if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
@@ -396,42 +396,63 @@ function renderTable(){
 /* ================= Charts ================= */
 
 function lineChart(points, opt){
-  // points: [{x:label, y:number|null, date}]
-  const W = 300, H = 110, pl = 26, pr = 6, pt = 8, pb = 18;
-  const n = points.length, xs = i => pl + (n === 1 ? (W - pl - pr) / 2 : i * (W - pl - pr) / (n - 1));
-  const ys = v => pt + (1 - (v - opt.min) / (opt.max - opt.min)) * (H - pt - pb);
-  let grid = '';
-  opt.ticks.forEach(t => { grid += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ys(t) + '" y2="' + ys(t) + '" stroke="var(--grid)" stroke-width="1"/><text x="' + (pl - 6) + '" y="' + (ys(t) + 3.5) + '" font-size="9.5" text-anchor="end" fill="var(--muted)">' + t + '</text>'; });
-  let path = '', pen = false, dots = '';
-  points.forEach((p, i) => {
-    if (p.y == null) { pen = false; return; }
-    path += (pen ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(p.y).toFixed(1); pen = true;
-    if (n <= 14) dots += '<circle cx="' + xs(i) + '" cy="' + ys(p.y) + '" r="3" fill="var(--data)" stroke="#fff" stroke-width="1.5"/>';
-  });
-  const lab = [0, n - 1].map(i => '<text x="' + xs(i) + '" y="' + (H - 3) + '" font-size="9.5" text-anchor="' + (i ? 'end' : 'start') + '" fill="var(--muted)">' + esc(points[i].x) + '</text>').join('');
+  // points: [{x:label, y:number|null, long, note}]. Returns a placeholder; uPlot draws it once it's on the page.
   const id = 'c' + Math.random().toString(36).slice(2);
-  CH[id] = { points, xs, ys, opt, W };
-  return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" data-chart="' + id + '" role="img" aria-label="' + esc(opt.label) + '">' + grid
-    + '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '" stroke="var(--axis)"/>'
-    + '<path d="' + path + '" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' + dots + lab
-    + '<line class="xh" x1="0" x2="0" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#1d1d1f" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>'
-    + '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="transparent"/></svg>';
+  CH[id] = { points, opt };
+  const ends = points.length ? '<div class="uax"><span>' + esc(points[0].x) + '</span><span>' + esc(points[points.length - 1].x) + '</span></div>' : '';
+  return '<div class="uchart" data-chart="' + id + '" role="img" aria-label="' + esc(opt.label) + '" style="height:' + (opt.h || 110) + 'px"></div>' + ends;
 }
 const CH = {};
-document.addEventListener('pointermove', e => {
-  const svg = e.target.closest && e.target.closest('svg[data-chart]');
-  const ct = $('ctip');
-  document.querySelectorAll('svg[data-chart] .xh').forEach(l => { if (!svg || l.ownerSVGElement !== svg) l.setAttribute('opacity', 0); });
-  if (!svg) { ct.hidden = true; return; }
-  const c = CH[svg.dataset.chart]; if (!c) return;
-  const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * c.W;
-  let best = 0, bd = 1e9; c.points.forEach((p, i) => { const dd = Math.abs(c.xs(i) - x); if (dd < bd) { bd = dd; best = i; } });
-  const p = c.points[best], xh = svg.querySelector('.xh');
-  xh.setAttribute('x1', c.xs(best)); xh.setAttribute('x2', c.xs(best)); xh.setAttribute('opacity', .35);
-  ct.hidden = false;
-  ct.innerHTML = '<b>' + (p.y == null ? '\u2013' : esc(c.opt.fmt ? c.opt.fmt(p.y) : p.y)) + '</b> <span style="opacity:.7">' + esc(c.opt.label) + '</span><br><span style="opacity:.7">' + esc(p.long || p.x) + (p.note ? ' \u00b7 ' + esc(p.note) : '') + '</span>';
-  ct.style.left = Math.min(e.clientX + 12, innerWidth - 200) + 'px'; ct.style.top = (e.clientY - 48) + 'px';
-});
+let chartHover = null;
+// Charts are drawn with uPlot (github.com/leeoniya/uPlot): crisp on any screen, and hovering one day lights up
+// that day on every chart in the same view, so sleep, fatigue and RPE can be read together.
+function mountChart(el){
+  const c = CH[el.dataset.chart]; if (!c || !window.uPlot) return;
+  el.dataset.m = '1';
+  const cs = getComputedStyle(document.documentElement), col = v => cs.getPropertyValue(v).trim() || '#888';
+  const font = '11px system-ui, -apple-system, sans-serif', n = c.points.length, o = c.opt;
+  const xs = c.points.map((p, i) => i), ys = c.points.map(p => p.y == null ? null : p.y);
+  const tipAt = u => {
+    const ct = $('ctip'), i = u.cursor.idx;
+    if (chartHover !== u || i == null) { if (chartHover === u || !chartHover) ct.hidden = true; return; }
+    const p = c.points[i], r = u.over.getBoundingClientRect();
+    ct.hidden = false;
+    ct.innerHTML = '<b>' + (p.y == null ? '\u2013' : esc(o.fmt ? o.fmt(p.y) : p.y)) + '</b> <span style="opacity:.7">' + esc(o.label) + '</span><br><span style="opacity:.7">' + esc(p.long || p.x) + (p.note ? ' \u00b7 ' + esc(p.note) : '') + '</span>';
+    ct.style.left = Math.min(r.left + u.cursor.left + 12, innerWidth - 210) + 'px'; ct.style.top = (r.top + u.cursor.top - 52) + 'px';
+  };
+  const marks = (o.marks || []).map(m => ({ y: m, color: col('--warn') }));
+  const u = new uPlot({
+    width: Math.max(el.clientWidth, 120), height: o.h || 110, legend: { show: false },
+    padding: [8, 8, 4, 0],
+    cursor: { sync: { key: o.sync || 'pos' }, drag: { x: false, y: false }, points: { size: 8, width: 2, stroke: '#fff', fill: col('--data') }, y: false },
+    scales: { x: { time: false, range: [0, Math.max(n - 1, 1)] }, y: { range: [o.min, o.max] } },
+    axes: [
+      { show: false },
+      { stroke: col('--muted'), font: font, size: 26, gap: 4, grid: { stroke: col('--grid'), width: 1 }, ticks: { show: false }, splits: () => o.ticks }
+    ],
+    series: [{}, { stroke: col('--data'), width: 2, spanGaps: !!o.join, points: { show: n <= 14, size: 6, width: 1.5, stroke: '#fff', fill: col('--data') } }],
+    hooks: {
+      setCursor: [tipAt],
+      draw: [u => { // review / act lines on z-score charts
+        if (!marks.length) return; const x = u.ctx; x.save(); x.setLineDash([4, 4]); x.lineWidth = devicePixelRatio;
+        marks.forEach(m => { const y = Math.round(u.valToPos(m.y, 'y', true)); x.strokeStyle = m.color; x.beginPath(); x.moveTo(u.bbox.left, y); x.lineTo(u.bbox.left + u.bbox.width, y); x.stroke(); });
+        x.restore();
+      }]
+    }
+  }, [xs, ys], el);
+  u.over.addEventListener('mouseenter', () => { chartHover = u; });
+  u.over.addEventListener('mouseleave', () => { if (chartHover === u) { chartHover = null; $('ctip').hidden = true; } });
+  // Touch: drag a finger along the chart
+  const touch = e => { const t = e.touches[0], r = u.over.getBoundingClientRect(); chartHover = u; u.setCursor({ left: Math.max(0, Math.min(t.clientX - r.left, r.width)), top: t.clientY - r.top }); };
+  u.over.addEventListener('touchstart', touch, { passive: true }); u.over.addEventListener('touchmove', touch, { passive: true });
+  u.over.addEventListener('touchend', () => setTimeout(() => { if (chartHover === u) { chartHover = null; $('ctip').hidden = true; u.setCursor({ left: -10, top: -10 }); } }, 1500));
+  new ResizeObserver(() => { const w = el.clientWidth; if (w && Math.abs(w - u.width) > 1) u.setSize({ width: w, height: o.h || 110 }); }).observe(el);
+}
+// Mount every chart as soon as it appears on the page (the views build their HTML as strings).
+// A chart in a hidden tab has no width yet: it's drawn when the tab opens.
+function mountCharts(){ document.querySelectorAll('.uchart:not([data-m])').forEach(el => { if (el.isConnected && el.clientWidth) mountChart(el); }); }
+new MutationObserver(mountCharts).observe(document.body, { childList: true, subtree: true });
+addEventListener('resize', mountCharts);
 
 /* Squad heat-map: one row per player, one square per day. The 28-day range shows the last 14 (it has to fit). */
 const HM = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'Answered \u00b7 nothing stands out', miss: 'Training day \u00b7 no answer', rest: 'Rest day' };
@@ -538,7 +559,7 @@ function renderTrends(){
   ];
   $('trends').innerHTML = defs.map(([k, l, o, unit, help]) => {
     const a = avg(k);
-    return '<div class="card chart"><h3>' + l + tip(help) + '</h3><div class="big num">' + (a == null ? '\u2013' : a + '<span class="muted" style="font-size:14px;font-weight:550">' + unit + ' avg</span>') + '</div>' + lineChart(pts(k), Object.assign({label: l}, o)) + '</div>';
+    return '<div class="card chart"><h3>' + l + tip(help) + '</h3><div class="big num">' + (a == null ? '\u2013' : a + '<span class="muted" style="font-size:14px;font-weight:550">' + unit + ' avg</span>') + '</div>' + lineChart(pts(k), Object.assign({label: l, join: true, sync: 'squad'}, o)) + '</div>';
   }).join('');
 }
 
@@ -638,7 +659,7 @@ function renderProfile(){
       + stat('Pain days', c.painDays, '', c.stressDays + ' stress \u00b7 ' + c.unableDays + ' unable to train')
     + '</div>'
     + '<div class="trends" style="grid-template-columns:1fr 1fr">'
-      + '<div class="card chart" style="grid-column:1/-1"><h3>Wellness z ' + tip('Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2]}) + '</div>'
+      + '<div class="card chart" style="grid-column:1/-1"><h3>Wellness z ' + tip('Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2], marks:[-1.5,-2], h:140, fmt: v => fmtZ(v)}) + '</div>'
       + '<div class="card chart"><h3>Sleep quality</h3>' + lineChart(pts(x => x.w && x.w.sleep), {label:'Sleep quality', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Fatigue</h3>' + lineChart(pts(x => x.w && x.w.fatigue), {label:'Fatigue', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Sleep hours</h3>' + lineChart(pts(x => x.w && x.w.hours), {label:'Sleep hours', min:0, max:12, ticks:[0,6,12]}) + '</div>'
