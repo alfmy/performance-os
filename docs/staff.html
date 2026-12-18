@@ -259,6 +259,30 @@ body:has(.drawer.on){overflow:hidden}
 .prow{display:grid;grid-template-columns:96px 140px repeat(4,104px) 1fr;gap:8px 12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .prow:last-child{border-bottom:0}
 .drawer.wide{width:min(900px,calc(100vw - 32px))}
+.calh{display:flex;align-items:center;gap:8px;margin-bottom:10px}.calh h3{min-width:150px;text-align:center}
+.callegend{margin-left:auto;display:flex;gap:10px;align-items:center}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .dow{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650;padding:0 4px 2px}
+.cday{min-height:78px;border:1px solid var(--line);border-radius:10px;padding:6px 7px;background:var(--card);text-align:left;font:inherit;color:var(--text);display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0;transition:border-color .12s,box-shadow .12s}
+.cday:hover{border-color:var(--brand)}
+.cday.sel{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-wash)}
+.cday.rest{background:var(--bg)}
+.cday.past{background:transparent;border-style:dashed;cursor:default;opacity:.5}
+.cday.out{border:0;background:none;cursor:default}
+.cnum{font-weight:650;font-size:13px;display:flex;align-items:center;gap:5px}
+.cday.today .cnum{color:var(--brand)}
+.cday.today .cnum::after{content:'Today';font-size:10.5px;font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.cchg{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brand);vertical-align:1px}
+.cq{font-size:11.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.cq b{font-weight:700;font-size:10px;letter-spacing:.03em;margin-right:2px}
+.cw b{color:var(--good-ink)}.cr b{color:var(--brand)}
+.crest{font-size:11.5px;color:var(--muted)}
+.cnow{font-size:10.5px;font-weight:650;color:var(--good-ink)}
+.pedit{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.pedit .prow{border:0;padding:0;grid-template-columns:110px 140px repeat(4,minmax(0,1fr))}
+.pedit .pt span{display:block}.pedit .ptime{width:100%}.pedit .pbadge{display:none}
+.pacts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+@media (max-width:700px){.cal{gap:3px}.cday{min-height:64px;padding:4px 3px;border-radius:8px}.cq b{display:block;font-size:9px}.cq{font-size:10px;letter-spacing:-.3px;text-overflow:clip}.crest{font-size:10px}.cend{display:none}.callegend{display:none}.cday.today .cnum::after{content:''}.pedit .prow{grid-template-columns:1fr 1fr}}
 .pt{display:block;margin:0}.pt span{display:none;font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:3px}
 .prow.phead{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:650;padding:6px 0}
 .pdate{display:flex;flex-direction:column;line-height:1.25}
@@ -303,7 +327,7 @@ body:has(.drawer.on){overflow:hidden}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.0"};</script>
+<script>const BOOT = {"version":"0.7.1"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -860,46 +884,82 @@ function openPlan(){
   document.body.append(scrim, dr);
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
-  api('getPlan', S.session, 28).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+  S.planSel = null; api('getPlan', S.session, 70).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+}
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ymd = dt => dt.toISOString().slice(0, 10);
+function planDayText(d){
+  if (d.type === 'rest') return '<span class="crest">Rest</span>';
+  const end = t => t ? '<span class="cend">\u2013' + t + '</span>' : '';
+  const w = d.wOpen || d.wClose ? (d.wOpen || '00:00') + end(d.wClose) : 'all day';
+  const r = d.openAt ? d.openAt + end(d.closeAt) : 'by hand';
+  return '<span class="cq cw"><b>W</b> ' + w + '</span><span class="cq cr"><b>RPE</b> ' + r + '</span>';
 }
 function renderPlan(pl){
-  const days = pl.days.map(d => {
-    const label = d.date === pl.today ? 'Today' : shortDay(d.date);
-    const status = d.date === pl.today && d.type === 'training' ? (d.rpe === 'open' ? 'RPE open now' : d.rpe === 'closed' ? 'RPE closed' : '') : '';
-    const custom = d.source === 'custom';
-    const sub = [status, custom ? 'Changed' : ''].filter(Boolean).join(' \u00b7 ');
-    const badge = custom ? '<button type="button" class="link small" data-reset="' + d.date + '" data-tip="Go back to the weekly default for this day" class="tip-right">Reset</button>' : '';
-    return planRow(d.date, label, sub, d, badge);
-  }).join('');
+  S.plan = pl;
+  const byDate = {}; pl.days.forEach(d => byDate[d.date] = d);
+  const last = pl.days[pl.days.length - 1].date;
+  const first = pl.today.slice(0, 7), lastM = last.slice(0, 7);
+  if (!S.planMonth || S.planMonth < first || S.planMonth > lastM) S.planMonth = first;
+  const [y, m] = S.planMonth.split('-').map(Number);
+  const start = new Date(Date.UTC(y, m - 1, 1)), lead = (start.getUTCDay() + 6) % 7;
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate(), cells = Math.ceil((lead + daysIn) / 7) * 7;
+  let grid = WD.map(w => '<div class="dow">' + w.slice(0, 3) + '</div>').join('');
+  for (let i = 0; i < cells; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, 1 - lead + i)), key = ymd(dt), d = byDate[key], inMonth = dt.getUTCMonth() === m - 1;
+    if (!inMonth) { grid += '<div class="cday out"></div>'; continue; }
+    if (!d) { grid += '<div class="cday past"><span class="cnum">' + dt.getUTCDate() + '</span></div>'; continue; }
+    const now = d.date === pl.today && d.type === 'training' ? (d.rpe === 'open' ? 'RPE open now' : d.rpe === 'closed' ? 'RPE closed' : '') : '';
+    grid += '<button type="button" class="cday' + (d.type === 'rest' ? ' rest' : '') + (key === pl.today ? ' today' : '') + (key === S.planSel ? ' sel' : '') + '" data-day="' + key + '" aria-label="' + esc(shortDay(key)) + '">'
+      + '<span class="cnum">' + dt.getUTCDate() + (d.source === 'custom' ? '<i class="cchg" title="Changed from the weekly default"></i>' : '') + '</span>'
+      + planDayText(d) + (now ? '<span class="cnow">' + now + '</span>' : '') + '</button>';
+  }
+  const prevM = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
+  const nextM = m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0');
+  const sel = S.planSel && byDate[S.planSel];
   const week = pl.week.map((w, i) => planRow('w' + i, WD[i], '', w, '')).join('');
   $('planBody').innerHTML =
-    '<p class="muted">Set training and rest days ahead, when the morning wellness check-in opens and closes, and when the RPE question opens and closes. Players\u2019 links switch automatically at those times. The Release and Close buttons on the dashboard still work on the day.</p>'
-    + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>'
-    + '<div class="card" style="padding:8px 16px"><h3 style="padding:10px 0 4px">Next 4 weeks <span class="muted small" style="font-weight:500">\u00b7 changes save instantly</span></h3><div id="planDays">' + PLAN_HEAD + days + '</div></div>';
-  // per-day: save on every change
-  $('planDays').querySelectorAll('.prow:not(.phead)').forEach(row => {
-    const save = () => {
-      const p = readRow(row);
-      row.style.opacity = .5;
-      api('savePlanDay', S.session, row.dataset.key, p).then(np => { renderPlan(np); toast('Saved ' + (row.dataset.key === np.today ? 'today' : shortDay(row.dataset.key))); })
-        .catch(e => { row.style.opacity = 1; toast(e.message, true); });
+    '<div class="card" style="padding:14px 16px">'
+    + '<div class="calh"><button type="button" class="btn ghost sm" id="calPrev"' + (prevM < first ? ' disabled' : '') + ' aria-label="Previous month">\u2039</button><h3>' + MONTHS[m - 1] + ' ' + y + '</h3><button type="button" class="btn ghost sm" id="calNext"' + (nextM > lastM ? ' disabled' : '') + ' aria-label="Next month">\u203a</button>'
+    + '<span class="callegend"><span class="cq cw"><b>W</b> wellness</span><span class="cq cr"><b>RPE</b></span><span class="muted tiny"><i class="cchg"></i> changed</span></span></div>'
+    + '<div class="cal">' + grid + '</div>'
+    + (sel ? '<div class="pedit" id="pedit">' + planRow(sel.date, sel.date === pl.today ? 'Today' : shortDay(sel.date), '', sel, '')
+        + '<div class="pacts">' + (sel.source === 'custom' ? '<button type="button" class="btn ghost sm" id="pReset">Back to weekly default</button>' : '') + '<button type="button" class="btn secondary sm" id="pCancel">Cancel</button><button type="button" class="btn sm" id="pSave">Save</button></div></div>'
+      : '<p class="muted small" style="margin:10px 2px 0">Click a day to change it. Players\u2019 links switch automatically at these times; the Release and Close buttons on the dashboard still work on the day.</p>')
+    + '</div>'
+    + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"' + (S.weekOpen ? ' open' : '') + '><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>';
+  $('calPrev').onclick = () => { S.planMonth = prevM; S.planSel = null; renderPlan(S.plan); };
+  $('calNext').onclick = () => { S.planMonth = nextM; S.planSel = null; renderPlan(S.plan); };
+  $('planBody').querySelectorAll('[data-day]').forEach(c => c.onclick = () => { S.planSel = c.dataset.day === S.planSel ? null : c.dataset.day; renderPlan(S.plan); if ($('pedit')) $('pedit').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  $('weekBox').ontoggle = () => S.weekOpen = $('weekBox').open;
+  if (sel) {
+    const row = $('pedit').querySelector('.prow'); bindPlanRow(row, null);
+    const date = sel.date, label = date === pl.today ? 'today' : shortDay(date);
+    const send = (plan, msg) => {
+      $('pSave').disabled = true; $('pSave').textContent = 'Saving\u2026';
+      // Show the change on the calendar straight away; the server's answer replaces it.
+      if (plan) { Object.assign(byDate[date], plan, { source: 'custom' }); S.planSel = null; renderPlan(S.plan); }
+      api('savePlanDay', S.session, date, plan).then(np => { S.planSel = null; renderPlan(np); toast(msg); })
+        .catch(e => { S.planSel = date; api('getPlan', S.session, 70).then(renderPlan).catch(() => {}); toast(e.message, true); });
     };
-    bindPlanRow(row, save);
-  });
-  $('planDays').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => api('savePlanDay', S.session, b.dataset.reset, null).then(np => { renderPlan(np); toast('Back to weekly default'); }));
+    $('pSave').onclick = () => send(readRow(row), 'Saved ' + label);
+    $('pCancel').onclick = () => { S.planSel = null; renderPlan(S.plan); };
+    if ($('pReset')) $('pReset').onclick = () => send(null, 'Back to weekly default');
+  }
   $('planWeek').querySelectorAll('.prow:not(.phead)').forEach(row => bindPlanRow(row, null));
   $('saveWeek').onclick = () => {
     const week = [...$('planWeek').querySelectorAll('.prow:not(.phead)')].map(readRow);
-    api('saveWeekPlan', S.session, week).then(np => { renderPlan(np); $('weekBox').open = true; toast('Weekly default saved'); }).catch(e => $('weekErr').textContent = e.message);
+    $('saveWeek').disabled = true;
+    api('saveWeekPlan', S.session, week).then(np => { S.weekOpen = true; renderPlan(np); toast('Weekly default saved'); }).catch(e => { $('saveWeek').disabled = false; $('weekErr').textContent = e.message; });
   };
 }
 function bindPlanRow(row, save){
   row.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => {
     row.querySelectorAll('[data-ptype]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     row.querySelectorAll('.pt,.ptime').forEach(i => i.style.visibility = b.dataset.ptype === 'rest' ? 'hidden' : '');
-    if (save) save();
+    if (save) save(true);
   });
-  row.querySelectorAll('.ptime').forEach(i => i.onchange = () => { if (save) save(); });
+  row.querySelectorAll('.ptime').forEach(i => { i.onchange = () => { if (save) save(); }; i.onblur = () => { if (save && save.flush) save.flush(); }; });
 }
 
 /* ================= Settings ================= */

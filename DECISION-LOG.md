@@ -47,3 +47,12 @@ and only to players who haven't answered. If both are due at once, only the late
 **Players opt in themselves** from the finish screen; staff can see who is signed up, pause everything and send a test, but cannot sign a player up.
 Dead phones are removed automatically when Firebase says the address is gone. Up to 4 devices per player.
 Also: renamed a duplicate `num_` helper in Analytics.js (it was overridden by Db.js, which dropped 0-hour sleep from z-scores).
+
+## 2026-12-18 · v0.7.1 · Plan as a month calendar; time-saving bug
+
+**Bug (Sam):** typing 06:43 saved 06:04. The time box reports each finished part (06:00, 06:04, 06:43) and every one
+triggered a save; a slow reply then redrew the row with the half-typed time. **Fix:** a day is now edited in a small panel
+and saved once with **Save**; the calendar shows the change at once while the server catches up.
+**Plan is a month calendar** (Mon–Sun), each day showing W (wellness) and RPE times, rest days greyed, a red dot for
+days changed from the weekly default. Click a day to edit; months ahead up to 10 weeks. Weekly default unchanged below.
+Considered: keep the list with a debounce (still long scrolling, Sam asked for a calendar).

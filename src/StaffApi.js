@@ -107,7 +107,7 @@ function saveWeekPlan(session, week) {
   const clean = week.map(cleanPlanDay_);
   PropertiesService.getScriptProperties().setProperty('weekPlan', JSON.stringify(clean));
   audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : 'W ' + (x.wOpen || '-') + '/' + (x.wClose || '-') + ' RPE ' + (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' | '));
-  return getPlan(session);
+  return getPlan(session, 70);
 }
 
 /** Public (staff): plan one day (today or later). Passing null resets it to the weekly default. */
@@ -124,7 +124,7 @@ function savePlanDay(session, date, plan) {
     }
   } finally { lock.releaseLock(); }
   audit_(me.email, 'Planned day', date + ' ' + JSON.stringify(plan));
-  return getPlan(session);
+  return getPlan(session, 70);
 }
 
 /** Where player links point: the standalone app if configured, otherwise this script. */
