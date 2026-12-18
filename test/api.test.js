@@ -569,3 +569,20 @@ test('weekly export: staff only, 7 days, one row per answer or missed training d
   x.days.forEach((d, i) => { if (d.type === 'rest') assert.ok(!x.rows.some(r => r.date === d.date && r.status === 'miss')); });
   assert.ok(g.sheets.Audit.data.some(r => r[2] === 'Exported week'));
 });
+
+test('a save answers with the same state a fresh read gives, and leaves the Overview to the trigger', () => {
+  const { g, tok } = env();
+  const s = staff(g);
+  const r1 = g.call('submitCheckin', tok(3), Object.assign({}, W));
+  assert.deepEqual(r1.state, g.call('checkinState', tok(3)), 'wellbeing reply = fresh state');
+  assert.equal(g.props.overview_dirty, '1', 'Overview marked for the trigger');
+  const dup = g.call('submitCheckin', tok(3), Object.assign({}, W));
+  assert.deepEqual(dup.state, g.call('checkinState', tok(3)), 'duplicate reply = fresh state');
+  g.call('setRpeStatus', s, 'open');
+  const r2 = g.call('submitCheckin', tok(3), { type: 'rpe', rpe: 6 });
+  assert.deepEqual(r2.state, g.call('checkinState', tok(3)), 'RPE reply = fresh state');
+  const r3 = g.call('submitCheckin', tok(4), { type: 'rpe', rpe: 7 });   // RPE without a morning check-in
+  assert.deepEqual(r3.state, g.call('checkinState', tok(4)));
+  g.call('pushReminders');
+  assert.equal(g.props.overview_dirty, undefined, 'trigger rebuilt the Overview');
+});

@@ -160,6 +160,8 @@ function dueReminders_(info, now) {
  * Each reminder goes out at most once a day, only to active players who haven't answered yet.
  */
 function pushReminders() {
+  // Rebuild the legacy Overview sheet if answers arrived since the last run (kept out of the player's save).
+  try { if (props_().getProperty('overview_dirty')) { props_().deleteProperty('overview_dirty'); refreshDashboard_(); } } catch (e) { console.error('overview refresh', e); }
   if (!props_().getProperty('FCM_SERVICE_ACCOUNT') || props_().getProperty('push_paused') === '1') return [];
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return [];
