@@ -81,7 +81,9 @@ const SHIM = `window.google={script:{run:(function mk(ok,fail){return new Proxy(
   await p.waitForTimeout(100);
   await p.keyboard.press('3');                       // keyboard shortcut: Trends
   await p.waitForSelector('#p-trends:not([hidden])', { timeout: 3000 });
-  await p.hover('svg[data-chart]');
+  await p.waitForSelector('#trends .uchart[data-m] canvas', { timeout: 3000 }); // uPlot drew the charts
+  await p.hover('#trends .uchart[data-m] .u-over');
+  await p.waitForSelector('#ctip:not([hidden])', { timeout: 3000 });            // hover shows the day's value
   await shot(p, '04c-staff-trends-tab');
   await p.keyboard.press('/');                       // '/' jumps to the squad search
   await p.waitForFunction(() => document.activeElement && document.activeElement.id === 'q' && !document.getElementById('p-squad').hidden, null, { timeout: 3000 });

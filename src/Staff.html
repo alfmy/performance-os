@@ -148,7 +148,16 @@ body.printing #printRep .rg th,body.printing #printRep .rg td{border:0;padding:1
 body.printing #printRep .rg tbody th{text-align:left;font-weight:600;padding-right:10px}
 body.printing #printRep .rg thead th{font-weight:600;color:#555;font-size:10px}
 body.printing #printRep i.hm{height:15px;min-width:60px;font-size:9px;border-radius:3px}
-body.printing #printRep .hlegend{margin-top:6px;font-size:10px}
+body.printing #printRep .tourbar{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.tourbar>span:last-child{display:flex;align-items:center;gap:8px}
+.tourbar .close{border:0;background:none;color:var(--muted);font-size:15px;padding:6px;cursor:pointer}
+.driver-popover.pos-tour{border-radius:14px;padding:18px 18px 14px;max-width:340px;font-family:inherit;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.driver-popover.pos-tour .driver-popover-title{font-size:16px;font-weight:700}
+.driver-popover.pos-tour .driver-popover-description{font-size:14px;line-height:1.45;color:#444}
+.driver-popover.pos-tour .driver-popover-progress-text{font-size:12px}
+.driver-popover.pos-tour .driver-popover-footer button{border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:600;text-shadow:none;border:1px solid var(--line);background:#fff}
+.driver-popover.pos-tour .driver-popover-footer .driver-popover-next-btn{background:var(--brand);color:#fff;border-color:var(--brand)}
+.hlegend{margin-top:6px;font-size:10px}
 body.printing #printRep .hlegend i.hm{min-width:12px;width:12px;height:12px}
 body.printing #printRep .rw{break-inside:avoid;margin:0 0 6px}
 body.printing #printRep .rw ul{margin:2px 0 0;padding:0;list-style:none}
