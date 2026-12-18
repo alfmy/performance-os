@@ -109,9 +109,10 @@ function cleanPlanDay_(d) {
 }
 
 /** Public (staff): weekly default + the next `days` days. */
+const PLAN_DAYS_ = 366; // the Plan calendar looks a year ahead
 function getPlan(session, days) {
   requireStaff_(session);
-  days = Math.min(Math.max(Number(days) || 28, 7), 70);
+  days = Math.min(Math.max(Number(days) || 28, 7), 400);
   const map = days_(), today = day_(), out = [];
   for (let i = 0; i < days; i++) {
     const d = addDays_(today, i), info = dayInfo_(d, map);
@@ -128,7 +129,7 @@ function saveWeekPlan(session, week) {
   PropertiesService.getScriptProperties().setProperty('weekPlan', JSON.stringify(clean));
   try { rearmReminders_(); } catch (e) { console.error(e); }
   audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : 'W ' + (x.wOpen || '-') + '/' + (x.wClose || '-') + ' RPE ' + (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' | '));
-  return getPlan(session, 70);
+  return getPlan(session, PLAN_DAYS_);
 }
 
 /** Public (staff): plan one day (today or later). Passing null resets it to the weekly default. */
@@ -146,7 +147,7 @@ function savePlanDay(session, date, plan) {
   } finally { lock.releaseLock(); }
   if (date === day_()) { try { rearmReminders_(); } catch (e) { console.error(e); } }
   audit_(me.email, 'Planned day', date + ' ' + JSON.stringify(plan));
-  return getPlan(session, 70);
+  return getPlan(session, PLAN_DAYS_);
 }
 
 /** Where player links point: the standalone app if configured, otherwise this script. */
