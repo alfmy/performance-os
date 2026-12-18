@@ -59,3 +59,12 @@ Considered: keep the list with a debounce (still long scrolling, Alf asked for a
 **Share link (v0.7.1):** "Copy link" became "Share link". On a phone it opens the phone's own share sheet (WhatsApp,
 Mail, Messages…); on a computer a small menu: WhatsApp, Email, Text message, Copy link. After "Reset link" the menu
 opens for the new link. No server email needed for players. Considered: emailing links from Apps Script (kept for staff invites).
+
+## 2026-12-18 · v0.7.2 · Staff invites and "Forgot password" by email
+
+**Invite:** the owner enters name + email; the person gets an email (from the account that deployed the app) with a
+one-time link to choose their own password (valid 3 days, "Resend" in Staff access). A temporary password can still be set by hand.
+**Forgot password** on the sign-in screen: link valid 1 hour, works once, signs that person's other devices out.
+It answers the same whether or not the email has access (no fishing for staff addresses), max one email per address per 10 minutes.
+The token is in the # part of the link (never sent to a server log) and only its hash is stored.
+**Players: no passwords and no emails** — their link is their key; staff send it with Share link.

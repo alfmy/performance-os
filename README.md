@@ -50,6 +50,12 @@ The crest is the official club file in `assets/crest.png`, used unaltered: heade
 Settings → Manage players: add one player, **paste a squad list** (one name per line, up to 60;
 shirt numbers/bullets removed, existing names skipped), copy or reset links, switch players off/on.
 
+## Staff access
+
+Settings → Staff access (owner): enter name + email → **Send invite**. They get an email to choose their own password
+(link valid 3 days; **Resend** if needed). "Forgot password?" on the sign-in screen emails a 1-hour reset link.
+Emails go out from the Google account that deployed the script (MailApp; Workspace limit about 1,500 a day).
+
 ## Reminders (phone notifications)
 
 Players open their link from the home-screen app and tap **Turn on** under "Get a reminder".
