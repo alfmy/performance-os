@@ -519,6 +519,34 @@ function renderProfile(){
   $('copyLink').onclick = () => api('getPlayerLinks', S.session).then(ls => { const l = ls.find(x => x.id === p.id); if (l) copy(l.url, 'Link copied for ' + l.name); });
 }
 
+/* Share a player's link: the phone's own share sheet where there is one, otherwise a small menu. */
+function shareText(p){ return 'Hi ' + p.name.split(' ')[0] + ', this is your personal check-in link for ' + ((window.BRAND && BRAND.club) || 'the club') + '. Open it on your phone and add it to your Home Screen. Please keep it to yourself.'; }
+function closeShare(){ const m = $('shareMenu'); if (m) m.remove(); document.removeEventListener('pointerdown', shareAway, true); }
+function shareAway(e){ const m = $('shareMenu'); if (m && !m.contains(e.target)) closeShare(); }
+function shareLink(p, btn, menuOnly){
+  closeShare();
+  const text = shareText(p), all = text + '\n' + p.url;
+  if (!menuOnly && navigator.share && matchMedia('(pointer:coarse)').matches) {
+    navigator.share({ title: 'Your check-in link', text: text, url: p.url }).catch(e => { if (e && e.name !== 'AbortError') shareLink(p, btn, true); });
+    return;
+  }
+  const m = document.createElement('div'); m.id = 'shareMenu'; m.className = 'sharemenu'; m.setAttribute('role', 'menu');
+  const enc = encodeURIComponent;
+  m.innerHTML = '<div class="tiny muted" style="padding:4px 10px 6px">Send ' + esc(p.name) + '\u2019s link</div>'
+    + '<a role="menuitem" target="_blank" rel="noopener" href="https://wa.me/?text=' + enc(all) + '">WhatsApp</a>'
+    + '<a role="menuitem" href="mailto:?subject=' + enc('Your check-in link') + '&body=' + enc(all) + '">Email</a>'
+    + '<a role="menuitem" href="sms:?&body=' + enc(all) + '">Text message</a>'
+    + (navigator.share ? '<button type="button" role="menuitem" data-more>More\u2026</button>' : '')
+    + '<button type="button" role="menuitem" data-cp>Copy link</button>';
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  m.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setTimeout(closeShare, 50)));
+  m.querySelector('[data-cp]').onclick = () => { copy(p.url, 'Link copied for ' + p.name); closeShare(); };
+  if (m.querySelector('[data-more]')) m.querySelector('[data-more]').onclick = () => { closeShare(); navigator.share({ title: 'Your check-in link', text: text, url: p.url }).catch(() => {}); };
+  setTimeout(() => document.addEventListener('pointerdown', shareAway, true), 0);
+}
 function copy(text, msg){
   const done = () => toast(msg);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallback());
@@ -554,46 +582,82 @@ function openPlan(){
   document.body.append(scrim, dr);
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
-  api('getPlan', S.session, 28).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+  S.planSel = null; api('getPlan', S.session, 70).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+}
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ymd = dt => dt.toISOString().slice(0, 10);
+function planDayText(d){
+  if (d.type === 'rest') return '<span class="crest">Rest</span>';
+  const end = t => t ? '<span class="cend">\u2013' + t + '</span>' : '';
+  const w = d.wOpen || d.wClose ? (d.wOpen || '00:00') + end(d.wClose) : 'all day';
+  const r = d.openAt ? d.openAt + end(d.closeAt) : 'by hand';
+  return '<span class="cq cw"><b>W</b> ' + w + '</span><span class="cq cr"><b>RPE</b> ' + r + '</span>';
 }
 function renderPlan(pl){
-  const days = pl.days.map(d => {
-    const label = d.date === pl.today ? 'Today' : shortDay(d.date);
-    const status = d.date === pl.today && d.type === 'training' ? (d.rpe === 'open' ? 'RPE open now' : d.rpe === 'closed' ? 'RPE closed' : '') : '';
-    const custom = d.source === 'custom';
-    const sub = [status, custom ? 'Changed' : ''].filter(Boolean).join(' \u00b7 ');
-    const badge = custom ? '<button type="button" class="link small" data-reset="' + d.date + '" data-tip="Go back to the weekly default for this day" class="tip-right">Reset</button>' : '';
-    return planRow(d.date, label, sub, d, badge);
-  }).join('');
+  S.plan = pl;
+  const byDate = {}; pl.days.forEach(d => byDate[d.date] = d);
+  const last = pl.days[pl.days.length - 1].date;
+  const first = pl.today.slice(0, 7), lastM = last.slice(0, 7);
+  if (!S.planMonth || S.planMonth < first || S.planMonth > lastM) S.planMonth = first;
+  const [y, m] = S.planMonth.split('-').map(Number);
+  const start = new Date(Date.UTC(y, m - 1, 1)), lead = (start.getUTCDay() + 6) % 7;
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate(), cells = Math.ceil((lead + daysIn) / 7) * 7;
+  let grid = WD.map(w => '<div class="dow">' + w.slice(0, 3) + '</div>').join('');
+  for (let i = 0; i < cells; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, 1 - lead + i)), key = ymd(dt), d = byDate[key], inMonth = dt.getUTCMonth() === m - 1;
+    if (!inMonth) { grid += '<div class="cday out"></div>'; continue; }
+    if (!d) { grid += '<div class="cday past"><span class="cnum">' + dt.getUTCDate() + '</span></div>'; continue; }
+    const now = d.date === pl.today && d.type === 'training' ? (d.rpe === 'open' ? 'RPE open now' : d.rpe === 'closed' ? 'RPE closed' : '') : '';
+    grid += '<button type="button" class="cday' + (d.type === 'rest' ? ' rest' : '') + (key === pl.today ? ' today' : '') + (key === S.planSel ? ' sel' : '') + '" data-day="' + key + '" aria-label="' + esc(shortDay(key)) + '">'
+      + '<span class="cnum">' + dt.getUTCDate() + (d.source === 'custom' ? '<i class="cchg" title="Changed from the weekly default"></i>' : '') + '</span>'
+      + planDayText(d) + (now ? '<span class="cnow">' + now + '</span>' : '') + '</button>';
+  }
+  const prevM = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
+  const nextM = m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0');
+  const sel = S.planSel && byDate[S.planSel];
   const week = pl.week.map((w, i) => planRow('w' + i, WD[i], '', w, '')).join('');
   $('planBody').innerHTML =
-    '<p class="muted">Set training and rest days ahead, when the morning wellness check-in opens and closes, and when the RPE question opens and closes. Players\u2019 links switch automatically at those times. The Release and Close buttons on the dashboard still work on the day.</p>'
-    + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>'
-    + '<div class="card" style="padding:8px 16px"><h3 style="padding:10px 0 4px">Next 4 weeks <span class="muted small" style="font-weight:500">\u00b7 changes save instantly</span></h3><div id="planDays">' + PLAN_HEAD + days + '</div></div>';
-  // per-day: save on every change
-  $('planDays').querySelectorAll('.prow:not(.phead)').forEach(row => {
-    const save = () => {
-      const p = readRow(row);
-      row.style.opacity = .5;
-      api('savePlanDay', S.session, row.dataset.key, p).then(np => { renderPlan(np); toast('Saved ' + (row.dataset.key === np.today ? 'today' : shortDay(row.dataset.key))); })
-        .catch(e => { row.style.opacity = 1; toast(e.message, true); });
+    '<div class="card" style="padding:14px 16px">'
+    + '<div class="calh"><button type="button" class="btn ghost sm" id="calPrev"' + (prevM < first ? ' disabled' : '') + ' aria-label="Previous month">\u2039</button><h3>' + MONTHS[m - 1] + ' ' + y + '</h3><button type="button" class="btn ghost sm" id="calNext"' + (nextM > lastM ? ' disabled' : '') + ' aria-label="Next month">\u203a</button>'
+    + '<span class="callegend"><span class="cq cw"><b>W</b> wellness</span><span class="cq cr"><b>RPE</b></span><span class="muted tiny"><i class="cchg"></i> changed</span></span></div>'
+    + '<div class="cal">' + grid + '</div>'
+    + (sel ? '<div class="pedit" id="pedit">' + planRow(sel.date, sel.date === pl.today ? 'Today' : shortDay(sel.date), '', sel, '')
+        + '<div class="pacts">' + (sel.source === 'custom' ? '<button type="button" class="btn ghost sm" id="pReset">Back to weekly default</button>' : '') + '<button type="button" class="btn secondary sm" id="pCancel">Cancel</button><button type="button" class="btn sm" id="pSave">Save</button></div></div>'
+      : '<p class="muted small" style="margin:10px 2px 0">Click a day to change it. Players\u2019 links switch automatically at these times; the Release and Close buttons on the dashboard still work on the day.</p>')
+    + '</div>'
+    + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"' + (S.weekOpen ? ' open' : '') + '><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>';
+  $('calPrev').onclick = () => { S.planMonth = prevM; S.planSel = null; renderPlan(S.plan); };
+  $('calNext').onclick = () => { S.planMonth = nextM; S.planSel = null; renderPlan(S.plan); };
+  $('planBody').querySelectorAll('[data-day]').forEach(c => c.onclick = () => { S.planSel = c.dataset.day === S.planSel ? null : c.dataset.day; renderPlan(S.plan); if ($('pedit')) $('pedit').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  $('weekBox').ontoggle = () => S.weekOpen = $('weekBox').open;
+  if (sel) {
+    const row = $('pedit').querySelector('.prow'); bindPlanRow(row, null);
+    const date = sel.date, label = date === pl.today ? 'today' : shortDay(date);
+    const send = (plan, msg) => {
+      $('pSave').disabled = true; $('pSave').textContent = 'Saving\u2026';
+      // Show the change on the calendar straight away; the server's answer replaces it.
+      if (plan) { Object.assign(byDate[date], plan, { source: 'custom' }); S.planSel = null; renderPlan(S.plan); }
+      api('savePlanDay', S.session, date, plan).then(np => { S.planSel = null; renderPlan(np); toast(msg); })
+        .catch(e => { S.planSel = date; api('getPlan', S.session, 70).then(renderPlan).catch(() => {}); toast(e.message, true); });
     };
-    bindPlanRow(row, save);
-  });
-  $('planDays').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => api('savePlanDay', S.session, b.dataset.reset, null).then(np => { renderPlan(np); toast('Back to weekly default'); }));
+    $('pSave').onclick = () => send(readRow(row), 'Saved ' + label);
+    $('pCancel').onclick = () => { S.planSel = null; renderPlan(S.plan); };
+    if ($('pReset')) $('pReset').onclick = () => send(null, 'Back to weekly default');
+  }
   $('planWeek').querySelectorAll('.prow:not(.phead)').forEach(row => bindPlanRow(row, null));
   $('saveWeek').onclick = () => {
     const week = [...$('planWeek').querySelectorAll('.prow:not(.phead)')].map(readRow);
-    api('saveWeekPlan', S.session, week).then(np => { renderPlan(np); $('weekBox').open = true; toast('Weekly default saved'); }).catch(e => $('weekErr').textContent = e.message);
+    $('saveWeek').disabled = true;
+    api('saveWeekPlan', S.session, week).then(np => { S.weekOpen = true; renderPlan(np); toast('Weekly default saved'); }).catch(e => { $('saveWeek').disabled = false; $('weekErr').textContent = e.message; });
   };
 }
 function bindPlanRow(row, save){
   row.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => {
     row.querySelectorAll('[data-ptype]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     row.querySelectorAll('.pt,.ptime').forEach(i => i.style.visibility = b.dataset.ptype === 'rest' ? 'hidden' : '');
-    if (save) save();
+    if (save) save(true);
   });
-  row.querySelectorAll('.ptime').forEach(i => i.onchange = () => { if (save) save(); });
+  row.querySelectorAll('.ptime').forEach(i => { i.onchange = () => { if (save) save(); }; i.onblur = () => { if (save && save.flush) save.flush(); }; });
 }
 
 /* ================= Settings ================= */
@@ -643,7 +707,7 @@ function openSettings(){
   function showPlayers(ps){
     const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
     const row = p => '<div class="li">' + (p.active ? '<input type="checkbox" class="pick" data-pick="' + esc(p.id) + '" aria-label="Select ' + esc(p.name) + '">' : '') + '<span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active && p.reminders ? ' <span class="muted" title="Reminders on" style="display:inline-flex;width:13px;vertical-align:-1px">' + ICON.bell + '</span>' : '') + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
-      + (p.active ? '<button class="btn ghost sm" data-copy="' + esc(p.id) + '">Copy link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
+      + (p.active ? '<button class="btn ghost sm" data-share="' + esc(p.id) + '">Share link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
                   : '<button class="btn ghost sm" data-on="' + esc(p.id) + '">Switch on</button>') + '</div>';
     $('links').innerHTML = '<form id="addP" data-savewith="form" data-savename="New player" style="display:flex;gap:8px;margin:6px 0 6px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'
       + '<details id="bulk" data-savewith="bulkGo" data-savename="Pasted squad list" style="margin:0 0 10px"' + (S.bulkOpen ? ' open' : '') + '><summary class="link small" style="cursor:pointer;padding:6px 0">Paste a squad list</summary>'
@@ -657,8 +721,8 @@ function openSettings(){
       + off.map(row).join('');
     const byId = id => ps.find(p => p.id === id);
     $('addP').onsubmit = ev => { ev.preventDefault(); const n = $('pName').value; api('addPlayer', S.session, n).then(l => { S.reload = true; showPlayers(l); toast(n.trim() + ' added \u2014 copy their link to send it'); }).catch(e => toast(e.message, true)); };
-    $('links').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(byId(b.dataset.copy).url, 'Link copied for ' + byId(b.dataset.copy).name));
-    $('links').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const p = byId(b.dataset.reset); if (confirm('Give ' + p.name + ' a new link? Their current link stops working straight away.')) api('resetPlayerLink', S.session, p.id).then(l => { showPlayers(l); const np = l.find(x => x.id === p.id); copy(np.url, 'New link copied for ' + p.name); }); });
+    $('links').querySelectorAll('[data-share]').forEach(b => b.onclick = () => shareLink(byId(b.dataset.share), b));
+    $('links').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const p = byId(b.dataset.reset); if (confirm('Give ' + p.name + ' a new link? Their current link stops working straight away.')) api('resetPlayerLink', S.session, p.id).then(l => { showPlayers(l); const np = l.find(x => x.id === p.id), nb = $('links').querySelector('[data-share="' + p.id + '"]'); toast('New link ready for ' + p.name + ' \u2014 send it now'); if (nb) shareLink(np, nb, true); }); });
     $('links').querySelectorAll('[data-off]').forEach(b => b.onclick = () => { const p = byId(b.dataset.off); if (confirm('Switch off ' + p.name + '? They leave the dashboard and their link stops working. Their history is kept.')) api('updatePlayer', S.session, p.id, {active: false}).then(l => { showPlayers(l); toast(p.name + ' switched off'); S.reload = true; }); });
     $('links').querySelectorAll('[data-on]').forEach(b => b.onclick = () => { const p = byId(b.dataset.on); api('updatePlayer', S.session, p.id, {active: true}).then(l => { showPlayers(l); toast(p.name + ' switched on'); S.reload = true; }); });
     $('copyAll').onclick = () => copy(act.map(p => p.name + '\t' + p.url).join('\n'), 'All links copied');

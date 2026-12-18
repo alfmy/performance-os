@@ -63,13 +63,21 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   await sp.click('#lb');
   await sp.waitForSelector('.kpis', { timeout: 8000 });
   await sp.click('#planBtn');
-  await sp.waitForSelector('#planDays .prow:not(.phead)', { timeout: 8000 });
-  // plan tomorrow as rest, and today's RPE to open at a time
-  const rows = await sp.$$('#planDays .prow:not(.phead)');
-  await (await rows[1].$('[data-ptype="rest"]')).click();
-  await sp.waitForSelector('#planDays .prow:nth-child(3) [data-reset]', { timeout: 8000 });
-  await (await sp.$('#planDays .prow:nth-child(2) [data-pt="openAt"]')).fill('23:58');
-  await sp.dispatchEvent('#planDays .prow:nth-child(2) [data-pt="openAt"]', 'change');
+  await sp.waitForSelector('.cal .cday.today', { timeout: 8000 });
+  // plan tomorrow as rest, and today's RPE to open at a time (calendar: click a day, edit, Save)
+  const tKey = await sp.getAttribute('.cday.today', 'data-day');
+  const tmr = new Date(Date.UTC(+tKey.slice(0, 4), +tKey.slice(5, 7) - 1, +tKey.slice(8, 10) + 1)).toISOString().slice(0, 10);
+  if (!(await sp.$('[data-day="' + tmr + '"]'))) await sp.click('#calNext');
+  await sp.click('[data-day="' + tmr + '"]');
+  await sp.click('#pedit [data-ptype="rest"]');
+  await sp.click('#pSave');
+  await sp.waitForSelector('[data-day="' + tmr + '"].rest .cchg', { timeout: 8000 });
+  await sp.waitForFunction(() => !document.getElementById('pedit'), null, { timeout: 8000 });
+  if (!(await sp.$('[data-day="' + tKey + '"]'))) await sp.click('#calPrev');
+  await sp.click('[data-day="' + tKey + '"]');
+  await sp.fill('#pedit [data-pt="openAt"]', '23:58');
+  await sp.click('#pSave');
+  await sp.waitForFunction(k => /23:58/.test(document.querySelector('[data-day="' + k + '"]').innerText) && !document.getElementById('pedit'), tKey, { timeout: 8000 });
   await sp.waitForTimeout(500);
   await sp.click('#weekBox summary');
   await sp.waitForTimeout(200);
