@@ -305,3 +305,12 @@ function staffSetPassword(token, password) {
   audit_(u.email, 'Password set by email link', '');
   return { session: createSession_(u.email), user: publicUser_(u) };
 }
+
+/** Editor: run once to allow sending email and check it works. Sends a test to the account running the script. */
+function testEmail() {
+  const me = Session.getEffectiveUser().getEmail();
+  MailApp.sendEmail({ to: me, subject: 'Performance OS: email works', name: 'Go Ahead Eagles Performance', body: 'This is a test from Performance OS. Staff invites and password resets can be sent.' });
+  const msg = 'Test email sent to ' + me + '. Emails left today: ' + MailApp.getRemainingDailyQuota() + '.';
+  Logger.log(msg);
+  return msg;
+}
