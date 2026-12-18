@@ -67,7 +67,8 @@ function requireStaff_(session, ownerOnly) {
   if (s.x < Date.now()) { props_().deleteProperty(key); throw Error('AUTH'); }
   const u = staffList_().find(x => x.email === s.e);
   if (!u) { props_().deleteProperty(key); throw Error('AUTH'); }
-  if (ownerOnly && u.role !== 'owner') throw Error('Only the account owner can do this.');
+  // ownerOnly: true = owner only; 'admin' = owner or an admin (staff management).
+  if (ownerOnly === 'admin' ? u.role !== 'owner' && u.role !== 'admin' : ownerOnly && u.role !== 'owner') throw Error(ownerOnly === 'admin' ? 'Only the owner or an admin can do this.' : 'Only the account owner can do this.');
   return u;
 }
 
@@ -160,12 +161,12 @@ function staffMe(session) { return publicUser_(requireStaff_(session)); }
 /* ---------- Staff management (owner) ---------- */
 
 function listStaff(session) {
-  requireStaff_(session, true);
+  requireStaff_(session, 'admin');
   return staffList_().map(publicUser_);
 }
 
 function addStaff(session, email, name, password) {
-  const me = requireStaff_(session, true);
+  const me = requireStaff_(session, 'admin');
   email = normEmail_(email);
   const invite = !password;
   if (!invite) checkPw_(password);
@@ -185,9 +186,12 @@ function addStaff(session, email, name, password) {
 }
 
 function removeStaff(session, email) {
-  const me = requireStaff_(session, true);
+  const me = requireStaff_(session, 'admin');
   email = normEmail_(email);
   if (email === me.email) throw Error('You can\u2019t remove your own account.');
+  const t = staffList_().find(x => x.email === email);
+  if (t && t.role === 'owner') throw Error('The owner can\u2019t be removed.');
+  if (t && t.role === 'admin' && me.role !== 'owner') throw Error('Only the owner can remove an admin.');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { saveStaff_(staffList_().filter(x => x.email !== email)); } finally { lock.releaseLock(); }
   audit_(me.email, 'Staff removed', email);
@@ -239,7 +243,7 @@ function makePwLink_(u, kind) {
 
 /** Owner: a one-time link for a staff member — an invite if they haven't chosen a password yet, otherwise a reset. */
 function staffLink(session, email) {
-  const me = requireStaff_(session, true);
+  const me = requireStaff_(session, 'admin');
   const u = staffList_().find(x => x.email === normEmail_(email));
   if (!u) throw Error('Staff member not found.');
   if (u.email === me.email) throw Error('Use Change password for your own account.');
@@ -289,4 +293,20 @@ function staffSetPassword(token, password) {
   CacheService.getScriptCache().remove(failKey_(u.email));
   audit_(u.email, 'Password set by email link', '');
   return { session: createSession_(u.email), user: publicUser_(u) };
+}
+
+/** Owner: make a staff member an admin (can add staff and share invite/reset links, also for the owner) or back to staff. */
+function setStaffRole(session, email, role) {
+  const me = requireStaff_(session, true);
+  if (role !== 'admin' && role !== 'staff') throw Error('Invalid role');
+  email = normEmail_(email);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const l = staffList_(), u = l.find(x => x.email === email);
+    if (!u) throw Error('Staff member not found.');
+    if (u.role === 'owner') throw Error('The owner stays the owner.');
+    u.role = role; saveStaff_(l);
+  } finally { lock.releaseLock(); }
+  audit_(me.email, role === 'admin' ? 'Made admin' : 'Removed admin', email);
+  return listStaff(session);
 }

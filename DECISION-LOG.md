@@ -85,3 +85,13 @@ Options, roughly in order of effort:
 2. **Club IT allows Google to send as @example.com** (add Google to SPF, set up DKIM): self-service "Forgot password" emails work again (code from v0.7.2 is in git history).
 3. **Send from Outlook via Microsoft Graph** (an app registration in the club's Microsoft 365): emails come from a real club mailbox. Needs IT.
 4. **A mail service** (Postmark, Brevo…) on a sub-domain such as app.example.com. Needs an account and DNS changes.
+
+**Done in v0.7.4:** option 1 (admins). Options 2–4 stay open for self-service resets.
+
+## 2026-12-18 · v0.7.4 · Admins, clearer plan, reminder timing
+- **Admin role.** The owner can make any staff member an admin (Staff access → Make admin). Admins can add and remove staff and share invite/reset links, so resets no longer wait on the owner. Only the owner can make or remove admins, set the app link or sign everyone out. Checked on the server, not just hidden in the page.
+- **First name + surname** when adding staff.
+- **Plan calendar is explicit.** Each day shows "Wellness 07:00–10:00" / "RPE 12:30–17:00", or a dashed "not scheduled". "By hand" is gone: an unscheduled RPE only opens when staff press Release RPE; unscheduled wellness is open all day.
+- **Reminders:** a morning "Good morning! Your check-in is open" when wellness opens, then a nudge **15 min** (was 30) before it closes to anyone who hasn't answered. The same for RPE.
+- Changing today's times in the Plan re-arms today's reminders that haven't happened yet, so a moved session still gets its notifications.
+- Players can turn reminders on before answering (the card used to appear only afterwards).

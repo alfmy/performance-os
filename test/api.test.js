@@ -406,7 +406,7 @@ test('push reminders: opt-in per phone, follow the Plan, only to players who sti
   withNow(g, '08:00', () => g.call('submitCheckin', tok(1), W));
   g.net.gone.add(dev(3));
   const before = fcm().length;
-  withNow(g, '10:00', () => {
+  withNow(g, '10:16', () => {
     const log = g.call('pushReminders');
     const sent = fcm().slice(before);
     assert.deepEqual(sent.map(m => m.token), [dev(2), dev(3)]); // not player 1: already answered
@@ -421,7 +421,7 @@ test('push reminders: opt-in per phone, follow the Plan, only to players who sti
   g.call('setPushPaused', S, true);
   withNow(g, '17:40', () => assert.deepEqual(g.call('pushReminders'), []));
   g.call('setPushPaused', S, false);
-  withNow(g, '17:40', () => assert.match(g.call('pushReminders')[0], /r-last: 2 sent/));
+  withNow(g, '17:46', () => assert.match(g.call('pushReminders')[0], /r-last: 2 sent/));
   // a test reminder from staff
   const pid = g.sheets.Players.data[2][0];
   assert.equal(g.call('sendTestPush', S, pid).sent, 1);
@@ -476,4 +476,47 @@ test('staff links: invite sets own password via a one-time link; owner makes res
   l = g.call('addStaff', S2, 'phys@club.nl', 'Physio', 'temporary-pass-1');
   assert.equal(l.find(u => u.email === 'phys@club.nl').pending, false);
   assert.equal(g.mails.length, 0);
+});
+
+test('admins: can add staff and make reset links (also for the owner), cannot make admins or remove the owner', () => {
+  const { g } = env();
+  const S = staff(g); // owner o@c.nl
+  g.call('addStaff', S, 'ad@c.nl', 'Ada Admin', 'admin-password-1');
+  g.call('addStaff', S, 'st@c.nl', 'Stan Staff', 'staff-password-1');
+  const A = g.call('staffLogin', 'ad@c.nl', 'admin-password-1').session;
+  const T = g.call('staffLogin', 'st@c.nl', 'staff-password-1').session;
+  assert.throws(() => g.call('listStaff', A), /owner or an admin/);
+  assert.throws(() => g.call('setStaffRole', T, 'ad@c.nl', 'admin'), /owner/);
+  const l = g.call('setStaffRole', S, 'ad@c.nl', 'admin');
+  assert.equal(l.find(u => u.email === 'ad@c.nl').role, 'admin');
+  assert.throws(() => g.call('setStaffRole', A, 'st@c.nl', 'admin'), /owner/, 'only the owner makes admins');
+  assert.throws(() => g.call('setStaffRole', S, 'o@c.nl', 'staff'), /stays the owner/);
+  // admin: add staff, share invites, reset links — including for the owner
+  const nl = g.call('addStaff', A, 'new@c.nl', 'Nina New', '');
+  assert.equal(nl.find(u => u.email === 'new@c.nl').link.kind, 'invite');
+  assert.equal(g.call('staffLink', A, 'o@c.nl').kind, 'reset');
+  assert.throws(() => g.call('staffLink', A, 'ad@c.nl'), /Change password/);
+  assert.throws(() => g.call('removeStaff', A, 'o@c.nl'), /owner can.t be removed/);
+  g.call('removeStaff', A, 'new@c.nl');
+  // staff: none of it; owner-only settings stay owner-only
+  assert.throws(() => g.call('staffLink', T, 'o@c.nl'), /owner or an admin/);
+  assert.throws(() => g.call('addStaff', T, 'x@c.nl', 'X', ''), /owner or an admin/);
+  assert.throws(() => g.call('setAppUrl', A, 'https://x.test/'), /account owner/);
+  assert.throws(() => g.call('signOutEveryone', A), /account owner/);
+  // back to staff
+  g.call('setStaffRole', S, 'ad@c.nl', 'staff');
+  assert.throws(() => g.call('listStaff', A), /owner or an admin/);
+});
+
+test('changing today\'s times re-arms reminders that are still ahead', () => {
+  const { g } = env();
+  const S = staff(g), today = TODAY;
+  g.props['pushed:' + today + ':w-open'] = '07:00';
+  g.props['pushed:' + today + ':r-open'] = '12:30';
+  withNow(g, '07:40', () => g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:45', wClose: '10:00', openAt: '12:00', closeAt: '17:00' }));
+  assert.equal(g.props['pushed:' + today + ':w-open'], undefined, 'new opening time is ahead: can send again');
+  assert.equal(g.props['pushed:' + today + ':r-open'], undefined);
+  g.props['pushed:' + today + ':w-open'] = '07:45';
+  withNow(g, '08:00', () => g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:45', wClose: '10:30', openAt: '12:00', closeAt: '17:00' }));
+  assert.equal(g.props['pushed:' + today + ':w-open'], '07:45', 'already past: not sent twice');
 });

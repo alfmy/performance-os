@@ -106,6 +106,7 @@ function saveWeekPlan(session, week) {
   if (!Array.isArray(week) || week.length !== 7) throw Error('Invalid weekly plan');
   const clean = week.map(cleanPlanDay_);
   PropertiesService.getScriptProperties().setProperty('weekPlan', JSON.stringify(clean));
+  try { rearmReminders_(); } catch (e) { console.error(e); }
   audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : 'W ' + (x.wOpen || '-') + '/' + (x.wClose || '-') + ' RPE ' + (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' | '));
   return getPlan(session, 70);
 }
@@ -123,6 +124,7 @@ function savePlanDay(session, date, plan) {
       writeDay_(date, cleanPlanDay_(plan), me.email);
     }
   } finally { lock.releaseLock(); }
+  if (date === day_()) { try { rearmReminders_(); } catch (e) { console.error(e); } }
   audit_(me.email, 'Planned day', date + ' ' + JSON.stringify(plan));
   return getPlan(session, 70);
 }
