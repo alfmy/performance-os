@@ -30,10 +30,8 @@ body{min-height:100vh}
 .panel{animation:fadein .16s ease-out}
 body[data-view="squad"] .wrap{padding-bottom:0}
 body[data-view="squad"] .foot{display:none}
-body[data-view="squad"] .head .controls,body[data-view="squad"] .head p{display:none}
-body[data-view="squad"] .head{margin-bottom:6px}
 body[data-view="squad"] #squadSec{margin-bottom:12px}
-body[data-view="squad"] .tabs{margin-bottom:12px}
+@media (max-height:700px){body[data-view="squad"] .head .controls,body[data-view="squad"] .head p{display:none}body[data-view="squad"] .head{margin-bottom:6px}body[data-view="squad"] .tabs{margin-bottom:12px}}
 @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .head h1{font-size:39px;line-height:1.1;letter-spacing:-.03em}
@@ -134,7 +132,7 @@ td.name{font-weight:620}
 .hmap table{border-collapse:separate;border-spacing:3px;width:100%}
 .hmap th{font-size:11.5px;font-weight:650;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;line-height:1.15;padding:0 0 4px;min-width:22px}
 .hmap th span{display:block;font-weight:550;font-size:10.5px}
-.hmap th.hn{position:sticky;left:0}
+.hmap th.hn{position:sticky;left:0;width:200px}
 .hmap thead th.rest{opacity:.55}.hmap thead th.cur{color:var(--brand)}
 .hmap th.hn{text-align:left;font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;padding:0 10px 0 2px;cursor:pointer;position:sticky;left:0;background:var(--card);z-index:1;max-width:180px;overflow:hidden;text-overflow:ellipsis}
 .hmap thead .hn{cursor:default;font-weight:500}
