@@ -398,7 +398,7 @@ test('push reminders: opt-in per phone, follow the Plan, only to players who sti
   withNow(g, '07:00', () => {
     const log = g.call('pushReminders');
     assert.match(log[0], /w-open: 3 sent/);
-    assert.deepEqual(fcm().map(m => m.data.title), ['Morning check-in is open', 'Morning check-in is open', 'Morning check-in is open']);
+    assert.deepEqual(fcm().map(m => m.data.title), ['Good morning! Your check-in is open', 'Good morning! Your check-in is open', 'Good morning! Your check-in is open']);
     assert.equal(fcm()[0].webpush.headers.Urgency, 'high');
     assert.deepEqual(g.call('pushReminders'), []); // once only
   });
