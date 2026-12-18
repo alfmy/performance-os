@@ -1,0 +1,10 @@
+{
+  "_note": "Public Firebase web config for push reminders. Safe to publish; the secret sending key lives only in Apps Script Script Properties (FCM_SERVICE_ACCOUNT).",
+  "apiKey": "AIzaSyA3p-PqcZryJJJTAG3WbJ186HBEbDtB9zM",
+  "authDomain": "gae-performance-f1ca0.firebaseapp.com",
+  "projectId": "gae-performance-f1ca0",
+  "storageBucket": "gae-performance-f1ca0.firebasestorage.app",
+  "messagingSenderId": "431901220854",
+  "appId": "1:431901220854:web:60093ac6c118adf100b1d7",
+  "vapidKey": ""
+}
