@@ -31,7 +31,7 @@ Google Apps Script web app; Google Sheets is the database.
 | `Main.js` | `doGet` router |
 | `Legacy.js` | Sheet menu, Daily Overview / Historical Trends sheets, daily email |
 | `Player.html`, `Staff.html`, `StaffApp.html`, `Styles.html` | UI |
-| `Vendor.html` | Bundled third-party code for the staff app: [uPlot](https://github.com/leeoniya/uPlot) 1.6.32 (charts) and [driver.js](https://github.com/kamranahmedse/driver.js) 1.14.0 (tour), both MIT. Rebuild with `sh tools/vendor.sh [uplotVer] [driverVer]` |
+| `Vendor.html` | Bundled third-party code for the staff app: [uPlot](https://github.com/leeoniya/uPlot) 1.6.32 (charts) and [driver.js](https://github.com/kamranahmedse/driver.js) 1.14.0 (tour) and [Floating UI](https://github.com/floating-ui/floating-ui) 1.8.1 (help bubbles), all MIT. Rebuild with `sh tools/vendor.sh [uplotVer] [driverVer] [floatingVer]` |
 
 Functions ending in `_` cannot be called from the browser. Every other top-level function can be, by anyone, so it must check a player token or a staff session itself.
 

@@ -62,15 +62,14 @@ label.lbl{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
 /* instant tooltips */
 .tip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:transparent;border:1.5px solid var(--faint);color:var(--faint);font-size:11px;font-weight:700;font-style:normal;cursor:help;vertical-align:middle;margin-left:4px;padding:0;line-height:1}
 [data-tip]{position:relative}
-.hint{cursor:help;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb,currentColor 38%,transparent);text-decoration-thickness:1.5px;text-underline-offset:.28em;border-radius:3px}
-.hint:hover,.hint.show-tip{text-decoration-color:currentColor}
-h2 .hint,h3 .hint{text-decoration-color:color-mix(in srgb,currentColor 22%,transparent);text-decoration-thickness:2px}
-.hint:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-[data-tip].tip-below:hover::after,[data-tip].tip-below:focus-visible::after,[data-tip].tip-below.show-tip::after{bottom:auto;top:calc(100% + 8px)}
-[data-tip]:hover::after,[data-tip]:focus-visible::after,[data-tip].show-tip::after{
-  content:attr(data-tip);position:absolute;z-index:60;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);
-  width:max-content;max-width:260px;background:#1d1d1f;color:#fff;font-size:12.5px;font-weight:450;line-height:1.4;
-  padding:8px 10px;border-radius:8px;text-align:left;white-space:normal;letter-spacing:0;text-transform:none;font-family:var(--font);pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.qh{cursor:help;border-radius:4px;display:inline-flex;align-items:center;gap:5px}
+.qh:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.qq{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:var(--hover);color:var(--muted);font:700 10px/1 var(--font);font-style:normal;letter-spacing:0;text-transform:none;opacity:0;transition:opacity .15s;flex:none}
+.qh:hover .qq,.qh:focus-visible .qq,.qh.on .qq{opacity:1}
+.qh.on .qq{background:var(--text);color:#fff}
+h2 .qq{width:18px;height:18px;font-size:11px}
+@media (hover:none){.qq{opacity:.75}}
+.helpbox{position:fixed;left:0;top:0;z-index:90;max-width:260px;background:#1d1d1f;color:#fff;font:450 12.5px/1.4 var(--font);letter-spacing:0;text-transform:none;padding:8px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none;animation:fadein .12s ease-out}
 [data-tip].tip-right:hover::after,[data-tip].tip-right:focus-visible::after,[data-tip].tip-right.show-tip::after{left:auto;right:-6px;transform:none}
 [data-tip].tip-left:hover::after,[data-tip].tip-left:focus-visible::after,[data-tip].tip-left.show-tip::after{left:-6px;transform:none}
 

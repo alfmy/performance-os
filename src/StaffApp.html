@@ -36,15 +36,29 @@ function toast(msg, plain){
 const fmtDay = (d, opts) => { const [y,m,dd] = d.split('-').map(Number); return new Date(y,m-1,dd).toLocaleDateString('en-GB', opts || {weekday:'long', day:'numeric', month:'long'}); };
 const shortDay = d => fmtDay(d, {weekday:'short', day:'numeric', month:'short'});
 function addDays(d, n){ const [y,m,dd] = d.split('-').map(Number); return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10); }
-const tip = t => '<button type="button" class="tip" data-tip="'+esc(t)+'" aria-label="'+esc(t)+'">i</button>';
-// Quiet help: the label itself carries a dotted underline; hover or tap shows the explanation.
-const qtip = (label, t, cls) => '<span class="hint' + (cls ? ' ' + cls : '') + '" tabindex="0" role="button" data-tip="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '</span>';
+// Quiet help: plain label; a small "?" fades in on hover (always shown faintly on touch). Floating UI places the bubble.
+const qtip = (label, t) => '<span class="qh" tabindex="0" role="button" data-help="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '<i class="qq" aria-hidden="true">?</i></span>';
 
-// tap-to-show tooltips on touch
+// Help bubbles: hover or keyboard focus on desktop, tap on phones. Sort buttons keep sorting on tap.
+const helpBox = (() => { const b = document.createElement('div'); b.className = 'helpbox'; b.setAttribute('role', 'tooltip'); b.hidden = true; document.body.appendChild(b); return b; })();
+let helpRef = null, helpBy = '';
+function showHelp(el, by){
+  if (!el || !el.dataset.help) return;
+  helpRef = el; helpBy = by || 'hover'; helpBox.textContent = el.dataset.help; helpBox.hidden = false; el.classList.add('on');
+  const F = window.FloatingUIDOM;
+  if (!F) { const r = el.getBoundingClientRect(); helpBox.style.left = Math.max(8, Math.min(r.left, innerWidth - helpBox.offsetWidth - 8)) + 'px'; helpBox.style.top = (r.bottom + 8) + 'px'; return; }
+  F.computePosition(el, helpBox, { strategy: 'fixed', placement: 'top', middleware: [F.offset(8), F.flip({ padding: 8 }), F.shift({ padding: 8 })] })
+    .then(({ x, y }) => { if (helpRef === el) { helpBox.style.left = x + 'px'; helpBox.style.top = y + 'px'; } });
+}
+function hideHelp(){ if (helpRef) helpRef.classList.remove('on'); helpRef = null; helpBox.hidden = true; }
+document.addEventListener('mouseover', e => { if (!matchMedia('(hover:hover)').matches) return; const t = e.target.closest('.qh'); if (t && t !== helpRef) showHelp(t); else if (!t && helpRef && helpBy === 'hover') hideHelp(); });
+document.addEventListener('focusin', e => { const t = e.target.closest('.qh'); if (t) showHelp(t); });
+document.addEventListener('focusout', e => { if (e.target.closest('.qh')) hideHelp(); });
+document.addEventListener('scroll', hideHelp, true);
 document.addEventListener('click', e => {
-  const t = e.target.closest('.tip, span.hint');
-  document.querySelectorAll('.show-tip').forEach(x => { if (x !== t) x.classList.remove('show-tip'); });
-  if (t) { e.stopPropagation(); t.classList.toggle('show-tip'); }
+  const t = e.target.closest('span.qh');
+  if (t) { e.stopPropagation(); if (helpRef === t && helpBy === 'click') hideHelp(); else showHelp(t, 'click'); return; }
+  if (helpRef && !e.target.closest('.qh')) hideHelp();
 }, true);
 
 /* ================= Auth screens ================= */
@@ -151,8 +165,8 @@ function render(){
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
-    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>' + qtip('Squad at a glance', 'Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
-    + '<section class="sec"><div class="sec-h"><h2>' + qtip('Squad trends', 'Daily squad averages up to the selected date. Rest days are skipped.') + '</h2></div><div class="trends" id="trends"></div></section></div>'
+    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
+    + '<section class="sec"><div class="sec-h"><h2>Squad trends</h2></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   document.body.dataset.view = S.tab;
@@ -219,7 +233,7 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.', 'tip-right') + '</span>' + pill + hint + btn + '</div>';
+    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</span>' + pill + hint + btn + '</div>';
   }
   return '<div class="ctl"><span class="lab">' + qtip('Day', 'Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
@@ -256,7 +270,7 @@ function kpis(d){
 }
 function card(label, val, sub, help, go, pct){
   const v = go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>';
-  return '<div class="kpi"><div class="k-lab">' + qtip(label, help, 'tip-below tip-left') + '</div>'
+  return '<div class="kpi"><div class="k-lab">' + label + '</div>'
     + '<div class="k-main">' + (pct != null ? ring(pct) : '') + v + '</div>'
     + '<div class="k-sub">' + sub + '</div></div>';
 }
@@ -342,13 +356,13 @@ const COLS = [
   {k:'name', l:'Player'},
   {k:'priority', l:'Status'},
   {k:'wz', l:'Wellness z', t:'Sleep quality, hours and fatigue together, against this player\u2019s own last 28 days. 0 = their usual; \u22121.5 = review; \u22122 = act now. Shown after 7 check-ins.'},
-  {k:'sleep', l:'Sleep', t:'Sleep quality, 1 (insomnia) to 5 (very restful)'},
-  {k:'hours', l:'Hours', t:'Hours slept'},
+  {k:'sleep', l:'Sleep'},
+  {k:'hours', l:'Hours'},
   {k:'fatigue', l:'Fatigue', t:'1 = very fatigued, 5 = not fatigued at all'},
   {k:'stress', l:'Stress'},
   {k:'pain', l:'Pain'},
-  {k:'ready', l:'Train?', t:'Able to train today'},
-  {k:'rpe', l:'RPE', t:'Post-training RPE, 1\u201310'}
+  {k:'ready', l:'Train?'},
+  {k:'rpe', l:'RPE'}
 ];
 function sortVal(r, k){
   const w = r.w || {};
@@ -381,7 +395,7 @@ function renderTable(){
   const {k, dir} = S.sort;
   const sv = (r, k) => S.zview && ['sleep', 'hours', 'fatigue', 'rpe'].includes(k) ? (r.z[k] == null ? (k === 'rpe' ? -99 : 99) * -dir : r.z[k]) : sortVal(r, k);
   rows.sort((a, b) => { const x = sv(a, k), y = sv(b, k); return (x < y ? -1 : x > y ? 1 : 0) * dir || a.name.localeCompare(b.name); });
-  const head = '<thead><tr>' + COLS.map(c => '<th ' + (k === c.k ? 'aria-sort="' + (dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-sort="' + c.k + '"' + (c.t ? ' class="hint tip-below' + (c.k === 'rpe' || c.k === 'ready' ? ' tip-right' : '') + '" data-tip="' + esc(c.t) + '"' : '') + '>' + c.l + (k === c.k ? (dir > 0 ? ' \u2191' : ' \u2193') : '') + '</button></th>').join('') + '</tr></thead>';
+  const head = '<thead><tr>' + COLS.map(c => '<th ' + (k === c.k ? 'aria-sort="' + (dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-sort="' + c.k + '"' + (c.t ? ' class="qh" data-help="' + esc(c.t) + '"' : '') + '>' + c.l + (c.t ? '<i class="qq" aria-hidden="true">?</i>' : '') + (k === c.k ? (dir > 0 ? ' \u2191' : ' \u2193') : '') + '</button></th>').join('') + '</tr></thead>';
   const body = rows.map(r => {
     const w = r.w;
     const st = d.day.type === 'rest' ? '<span class="chip neutral">' + ICON.moon + 'Rest</span>'
@@ -585,7 +599,7 @@ function renderTrends(){
   ];
   $('trends').innerHTML = defs.map(([k, l, o, unit, help]) => {
     const a = avg(k);
-    return '<div class="card chart"><h3>' + l + tip(help) + '</h3><div class="big num">' + (a == null ? '\u2013' : a + '<span class="muted" style="font-size:14px;font-weight:550">' + unit + ' avg</span>') + '</div>' + lineChart(pts(k), Object.assign({label: l, join: true, sync: 'squad'}, o)) + '</div>';
+    return '<div class="card chart"><h3>' + l + '</h3><div class="big num">' + (a == null ? '\u2013' : a + '<span class="muted" style="font-size:14px;font-weight:550">' + unit + ' avg</span>') + '</div>' + lineChart(pts(k), Object.assign({label: l, join: true, sync: 'squad'}, o)) + '</div>';
   }).join('');
 }
 
@@ -682,7 +696,7 @@ function renderProfile(){
       + stat('Sleep hours', c.hours, ' h', delta(c.hours, pv.hours, 'up'))
       + stat('Fatigue', c.fatigue, ' /5', delta(c.fatigue, pv.fatigue, 'up'), '1 = very fatigued, 5 = not fatigued at all')
       + stat('Average RPE', c.rpe, ' /10', delta(c.rpe, pv.rpe))
-      + stat('Compliance', c.compliance, '%', c.entries + ' check-ins', 'Wellbeing check-ins on training days in this period.')
+      + stat('Compliance', c.compliance, '%', c.entries + ' check-ins')
       + stat('Pain days', c.painDays, '', c.stressDays + ' stress \u00b7 ' + c.unableDays + ' unable to train')
     + '</div>'
     + '<div class="trends" style="grid-template-columns:1fr 1fr">'
@@ -1048,11 +1062,11 @@ function bindDash(){
   $('tbl').onclick = e => {
     const s = e.target.closest('[data-sort]');
     if (s) { const k = s.dataset.sort; S.sort = S.sort.k === k ? {k, dir: -S.sort.dir} : {k, dir: k === 'name' ? 1 : -1}; renderTable(); return; }
-    if (e.target.closest('.tip, span.hint')) return;
+    if (e.target.closest('span.qh')) return;
     const tr = e.target.closest('tr[data-player]'); if (tr) openProfile(tr.dataset.player);
   };
   $('tbl').onkeydown = e => { const tr = e.target.closest('tr[data-player]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openProfile(tr.dataset.player); } };
-  $('attSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c && !e.target.closest('.tip, span.hint')) openProfile(c.dataset.player); };
+  $('attSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c && !e.target.closest('span.qh')) openProfile(c.dataset.player); };
   if ($('sideSec')) $('sideSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c) openProfile(c.dataset.player); };
 }
 
