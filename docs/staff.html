@@ -259,6 +259,9 @@ body:has(.drawer.on){overflow:hidden}
 .prow{display:grid;grid-template-columns:96px 140px repeat(4,104px) 1fr;gap:8px 12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .prow:last-child{border-bottom:0}
 .drawer.wide{width:min(900px,calc(100vw - 32px))}
+.sharemenu{position:fixed;z-index:200;min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column}
+.sharemenu a,.sharemenu button{display:block;text-align:left;padding:9px 10px;border-radius:8px;font:inherit;font-weight:600;color:var(--text);text-decoration:none;background:none;border:0;cursor:pointer}
+.sharemenu a:hover,.sharemenu button:hover{background:var(--hover)}
 .calh{display:flex;align-items:center;gap:8px;margin-bottom:10px}.calh h3{min-width:150px;text-align:center}
 .callegend{margin-left:auto;display:flex;gap:10px;align-items:center}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -849,6 +852,34 @@ function renderProfile(){
   $('copyLink').onclick = () => api('getPlayerLinks', S.session).then(ls => { const l = ls.find(x => x.id === p.id); if (l) copy(l.url, 'Link copied for ' + l.name); });
 }
 
+/* Share a player's link: the phone's own share sheet where there is one, otherwise a small menu. */
+function shareText(p){ return 'Hi ' + p.name.split(' ')[0] + ', this is your personal check-in link for ' + ((window.BRAND && BRAND.club) || 'the club') + '. Open it on your phone and add it to your Home Screen. Please keep it to yourself.'; }
+function closeShare(){ const m = $('shareMenu'); if (m) m.remove(); document.removeEventListener('pointerdown', shareAway, true); }
+function shareAway(e){ const m = $('shareMenu'); if (m && !m.contains(e.target)) closeShare(); }
+function shareLink(p, btn, menuOnly){
+  closeShare();
+  const text = shareText(p), all = text + '\n' + p.url;
+  if (!menuOnly && navigator.share && matchMedia('(pointer:coarse)').matches) {
+    navigator.share({ title: 'Your check-in link', text: text, url: p.url }).catch(e => { if (e && e.name !== 'AbortError') shareLink(p, btn, true); });
+    return;
+  }
+  const m = document.createElement('div'); m.id = 'shareMenu'; m.className = 'sharemenu'; m.setAttribute('role', 'menu');
+  const enc = encodeURIComponent;
+  m.innerHTML = '<div class="tiny muted" style="padding:4px 10px 6px">Send ' + esc(p.name) + '\u2019s link</div>'
+    + '<a role="menuitem" target="_blank" rel="noopener" href="https://wa.me/?text=' + enc(all) + '">WhatsApp</a>'
+    + '<a role="menuitem" href="mailto:?subject=' + enc('Your check-in link') + '&body=' + enc(all) + '">Email</a>'
+    + '<a role="menuitem" href="sms:?&body=' + enc(all) + '">Text message</a>'
+    + (navigator.share ? '<button type="button" role="menuitem" data-more>More\u2026</button>' : '')
+    + '<button type="button" role="menuitem" data-cp>Copy link</button>';
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  m.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setTimeout(closeShare, 50)));
+  m.querySelector('[data-cp]').onclick = () => { copy(p.url, 'Link copied for ' + p.name); closeShare(); };
+  if (m.querySelector('[data-more]')) m.querySelector('[data-more]').onclick = () => { closeShare(); navigator.share({ title: 'Your check-in link', text: text, url: p.url }).catch(() => {}); };
+  setTimeout(() => document.addEventListener('pointerdown', shareAway, true), 0);
+}
 function copy(text, msg){
   const done = () => toast(msg);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallback());
@@ -1009,7 +1040,7 @@ function openSettings(){
   function showPlayers(ps){
     const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
     const row = p => '<div class="li">' + (p.active ? '<input type="checkbox" class="pick" data-pick="' + esc(p.id) + '" aria-label="Select ' + esc(p.name) + '">' : '') + '<span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active && p.reminders ? ' <span class="muted" title="Reminders on" style="display:inline-flex;width:13px;vertical-align:-1px">' + ICON.bell + '</span>' : '') + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
-      + (p.active ? '<button class="btn ghost sm" data-copy="' + esc(p.id) + '">Copy link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
+      + (p.active ? '<button class="btn ghost sm" data-share="' + esc(p.id) + '">Share link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
                   : '<button class="btn ghost sm" data-on="' + esc(p.id) + '">Switch on</button>') + '</div>';
     $('links').innerHTML = '<form id="addP" data-savewith="form" data-savename="New player" style="display:flex;gap:8px;margin:6px 0 6px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'
       + '<details id="bulk" data-savewith="bulkGo" data-savename="Pasted squad list" style="margin:0 0 10px"' + (S.bulkOpen ? ' open' : '') + '><summary class="link small" style="cursor:pointer;padding:6px 0">Paste a squad list</summary>'
@@ -1023,8 +1054,8 @@ function openSettings(){
       + off.map(row).join('');
     const byId = id => ps.find(p => p.id === id);
     $('addP').onsubmit = ev => { ev.preventDefault(); const n = $('pName').value; api('addPlayer', S.session, n).then(l => { S.reload = true; showPlayers(l); toast(n.trim() + ' added \u2014 copy their link to send it'); }).catch(e => toast(e.message, true)); };
-    $('links').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(byId(b.dataset.copy).url, 'Link copied for ' + byId(b.dataset.copy).name));
-    $('links').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const p = byId(b.dataset.reset); if (confirm('Give ' + p.name + ' a new link? Their current link stops working straight away.')) api('resetPlayerLink', S.session, p.id).then(l => { showPlayers(l); const np = l.find(x => x.id === p.id); copy(np.url, 'New link copied for ' + p.name); }); });
+    $('links').querySelectorAll('[data-share]').forEach(b => b.onclick = () => shareLink(byId(b.dataset.share), b));
+    $('links').querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const p = byId(b.dataset.reset); if (confirm('Give ' + p.name + ' a new link? Their current link stops working straight away.')) api('resetPlayerLink', S.session, p.id).then(l => { showPlayers(l); const np = l.find(x => x.id === p.id), nb = $('links').querySelector('[data-share="' + p.id + '"]'); toast('New link ready for ' + p.name + ' \u2014 send it now'); if (nb) shareLink(np, nb, true); }); });
     $('links').querySelectorAll('[data-off]').forEach(b => b.onclick = () => { const p = byId(b.dataset.off); if (confirm('Switch off ' + p.name + '? They leave the dashboard and their link stops working. Their history is kept.')) api('updatePlayer', S.session, p.id, {active: false}).then(l => { showPlayers(l); toast(p.name + ' switched off'); S.reload = true; }); });
     $('links').querySelectorAll('[data-on]').forEach(b => b.onclick = () => { const p = byId(b.dataset.on); api('updatePlayer', S.session, p.id, {active: true}).then(l => { showPlayers(l); toast(p.name + ' switched on'); S.reload = true; }); });
     $('copyAll').onclick = () => copy(act.map(p => p.name + '\t' + p.url).join('\n'), 'All links copied');
