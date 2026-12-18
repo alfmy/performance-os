@@ -130,6 +130,9 @@ body:has(.drawer.on){overflow:hidden}
 .prow{display:grid;grid-template-columns:96px 140px repeat(4,104px) 1fr;gap:8px 12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .prow:last-child{border-bottom:0}
 .drawer.wide{width:min(900px,calc(100vw - 32px))}
+.sharemenu{position:fixed;z-index:200;min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column}
+.sharemenu a,.sharemenu button{display:block;text-align:left;padding:9px 10px;border-radius:8px;font:inherit;font-weight:600;color:var(--text);text-decoration:none;background:none;border:0;cursor:pointer}
+.sharemenu a:hover,.sharemenu button:hover{background:var(--hover)}
 .calh{display:flex;align-items:center;gap:8px;margin-bottom:10px}.calh h3{min-width:150px;text-align:center}
 .callegend{margin-left:auto;display:flex;gap:10px;align-items:center}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}

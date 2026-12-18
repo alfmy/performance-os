@@ -56,3 +56,6 @@ and saved once with **Save**; the calendar shows the change at once while the se
 **Plan is a month calendar** (Mon–Sun), each day showing W (wellness) and RPE times, rest days greyed, a red dot for
 days changed from the weekly default. Click a day to edit; months ahead up to 10 weeks. Weekly default unchanged below.
 Considered: keep the list with a debounce (still long scrolling, Alf asked for a calendar).
+**Share link (v0.7.1):** "Copy link" became "Share link". On a phone it opens the phone's own share sheet (WhatsApp,
+Mail, Messages…); on a computer a small menu: WhatsApp, Email, Text message, Copy link. After "Reset link" the menu
+opens for the new link. No server email needed for players. Considered: emailing links from Apps Script (kept for staff invites).
