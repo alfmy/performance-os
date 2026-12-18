@@ -125,7 +125,7 @@ function render(){
   const dayLabel = d.isToday ? 'Today' : fmtDay(d.date, {weekday:'long'});
   app.innerHTML =
     '<header class="top club-band"><div class="top-in">'
-    + '<div class="logo"><i class="mark"></i>' + esc(BRAND.club) + '</div>'
+    + '<div class="logo"><i class="mark"></i><span class="lt">' + esc(BRAND.club) + '<small>' + esc(BRAND.app) + '</small></span></div>'
     + '<div class="datenav" role="group" aria-label="Date">'
       + '<button type="button" id="prev" aria-label="Previous day" data-tip="Previous day">\u2039</button>'
       + '<input type="date" id="dpick" value="' + d.date + '" max="' + d.today + '" aria-label="Choose date">'
@@ -318,9 +318,10 @@ function sidePanel(d){
   const latest = done.length ? done.slice(0, 8).map(r => '<button type="button" class="srow" data-player="' + esc(r.id) + '">' + dot(r) + '<span class="nm">' + esc(r.name) + '</span><span class="tm num">' + hm(r.w.time) + '</span></button>').join('')
     + (done.length > 8 ? '<button type="button" class="link small" data-goto="doneW">All ' + done.length + ' check-ins \u2192</button>' : '')
     : '<p class="muted small" style="margin:2px 0 0">Check-ins appear here as they arrive.</p>';
+  const CAP = 16;
   const missing = miss.length ? '<div class="side-h"><h3>' + (open ? 'Still to check in' : 'Didn\u2019t check in') + '</h3><span class="ct num">' + miss.length + '</span></div>'
-    + '<div class="names">' + miss.slice(0, 40).map(r => '<button type="button" data-player="' + esc(r.id) + '">' + esc(r.name) + '</button>').join('') + (miss.length > 40 ? '<span class="muted small">+' + (miss.length - 40) + ' more</span>' : '') + '</div>'
-    + '<button type="button" class="link small" data-goto="missingW">Show in squad \u2192</button>'
+    + '<div class="scols">' + miss.slice(0, CAP).map(r => '<button type="button" class="srow" data-player="' + esc(r.id) + '"><i class="hm miss"></i><span class="nm">' + esc(r.name) + '</span></button>').join('') + '</div>'
+    + '<div class="side-foot"><button type="button" class="link small" data-goto="missingW">Show in squad \u2192</button>' + (miss.length > CAP ? '<span class="muted small">+' + (miss.length - CAP) + ' more</span>' : '') + '</div>'
     : '<div class="side-h"><h3>Everyone\u2019s in</h3></div>';
   return '<div class="card sidecard"><div class="side-h"><h3>Latest check-ins</h3></div>' + latest + '<hr>' + missing + '</div>';
 }
