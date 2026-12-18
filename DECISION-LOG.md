@@ -76,3 +76,12 @@ and DMARC is p=quarantine, so mail Apps Script sends as a.myles@ga-eagles.nl is 
 **Decision (Alf, option 1):** the app makes one-time links and the owner shares them like player links:
 invite (3 days) on adding a staff member, **Reset password** per staff member (24 hours), `ownerResetLink` in the editor for the owner.
 "Forgot password?" now tells staff to ask the owner. Considered: club IT adds Google to SPF/DKIM; a mail service (Postmark).
+
+## To revisit · Staff password resets depend on the owner (noted 2026-12-18, Alf)
+
+Fine for the early days, but if Alf is unavailable a staff member who forgets their password is locked out.
+Options, roughly in order of effort:
+1. **Second admin**: let the owner make another staff member an "admin" who can also share invite/reset links. No outside help needed (~1 hour).
+2. **Club IT allows Google to send as @ga-eagles.nl** (add Google to SPF, set up DKIM): self-service "Forgot password" emails work again (code from v0.7.2 is in git history).
+3. **Send from Outlook via Microsoft Graph** (an app registration in the club's Microsoft 365): emails come from a real club mailbox. Needs IT.
+4. **A mail service** (Postmark, Brevo…) on a sub-domain such as app.ga-eagles.nl. Needs an account and DNS changes.
