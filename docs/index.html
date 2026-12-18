@@ -22,13 +22,20 @@ window.google = { script: { run: (function mk(ok, fail) {
     if (fn === 'withSuccessHandler') return h => mk(h, fail);
     if (fn === 'withFailureHandler') return h => mk(ok, h);
     return (...args) => {
-      const attempt = n => fetch(window.POS_API, { method: 'POST', credentials: 'omit', redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .catch(e => { if (n > 0) return new Promise(res => setTimeout(res, 800)).then(() => attempt(n - 1)); throw e; });
+      // Phones (iPhones especially) can leave a request hanging when the signal drops or the app goes to the
+      // background. Never wait forever: after 25 s it counts as no connection (a check-in is then kept on the
+      // phone and sent later; the server ignores a second copy, so nothing is saved twice).
+      const attempt = n => {
+        const ac = window.AbortController ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 25000);
+        return fetch(window.POS_API, { method: 'POST', credentials: 'omit', redirect: 'follow', signal: ac ? ac.signal : undefined,
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+          .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .finally(() => clearTimeout(t))
+          .catch(e => { if (n > 0 && e.name !== 'AbortError') return new Promise(res => setTimeout(res, 800)).then(() => attempt(n - 1)); throw e; });
+      };
       // Reads retry once on network failure; submissions are idempotent server-side so a retry is safe too.
       attempt(1).then(r => r.ok ? ok && ok(r.v) : fail && fail(new Error(r.e)),
-                      () => fail && fail(new Error('No connection. Check your signal and try again.')));
+                      e => fail && fail(new Error(e && e.name === 'AbortError' ? 'No connection: this took too long. Check your signal and try again.' : 'No connection. Check your signal and try again.')));
     };
   } });
 })() } };
@@ -408,6 +415,8 @@ $('send').onclick = () => {
   google.script.run
     .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : label + ' received at ' + res.time); })
     .withFailureHandler(err => {
+      // No connection (or it hung): keep it on the phone; it sends itself, and a copy that did arrive is not saved twice.
+      if (OFFLINE.test(clean(err && err.message))) { setBusy(false); return queueAnswer(d, label); }
       // The save may have succeeded even if the response was lost: check before showing an error.
       google.script.run
         .withSuccessHandler(s => {
