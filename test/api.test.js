@@ -429,3 +429,51 @@ test('push reminders: opt-in per phone, follow the Plan, only to players who sti
   // rest days: nothing
   assert.equal(g.call('dueReminders_', { type: 'rest', wellness: 'open', rpe: 'open', wOpen: '07:00' }, '09:00').length, 0);
 });
+
+test('staff email: invite sets own password via a one-time link; forgot password; no account fishing', () => {
+  const { g } = env();
+  const S = staff(g);
+  g.props.appUrl = 'https://club.github.io/app/';
+  // invite: no password chosen by the owner
+  let l = g.call('addStaff', S, 'Coach@Club.nl', 'Sam Coach', '');
+  assert.equal(l.find(u => u.email === 'coach@club.nl').pending, true);
+  assert.equal(g.mails.length, 1);
+  const m = g.mails[0];
+  assert.equal(m.to, 'coach@club.nl');
+  const link = m.body.match(/https:\/\/club\.github\.io\/app\/staff\.html#set=([a-f0-9]{64})/);
+  assert.ok(link, 'invite links to the staff page with a token in the # part');
+  assert.ok(!JSON.stringify(g.props).includes(link[1]), 'only a hash of the token is stored');
+  // can't sign in before choosing a password
+  assert.throws(() => g.call('staffLogin', 'coach@club.nl', 'anything-long-enough'), /incorrect/);
+  assert.equal(g.call('checkPwLink', link[1]).name, 'Sam Coach');
+  assert.throws(() => g.call('staffSetPassword', link[1], 'short'), /at least/);
+  const r = g.call('staffSetPassword', link[1], 'my-own-password-1');
+  assert.ok(r.session && r.user.email === 'coach@club.nl' && !r.user.pending);
+  assert.throws(() => g.call('staffSetPassword', link[1], 'again-password-1'), /expired or was already used/);
+  assert.throws(() => g.call('checkPwLink', link[1]), /expired/);
+  assert.ok(g.call('staffLogin', 'coach@club.nl', 'my-own-password-1').session);
+  assert.throws(() => g.call('resendInvite', S, 'coach@club.nl'), /already set a password/);
+  assert.throws(() => g.call('resendInvite', r.session, 'coach@club.nl'), /owner/); // owner only
+
+  // forgot password: same answer for unknown emails, one email per 10 minutes, link resets and signs other devices out
+  const old = g.call('staffLogin', 'coach@club.nl', 'my-own-password-1').session;
+  assert.equal(g.call('requestPasswordReset', 'nobody@club.nl'), true);
+  assert.equal(g.call('requestPasswordReset', 'not an email'), true);
+  assert.equal(g.mails.length, 1);
+  assert.equal(g.call('requestPasswordReset', 'coach@club.nl'), true);
+  assert.equal(g.call('requestPasswordReset', 'coach@club.nl'), true);
+  assert.equal(g.mails.length, 2);
+  assert.match(g.mails[1].subject, /Reset/);
+  const t2 = g.mails[1].body.match(/#set=([a-f0-9]{64})/)[1];
+  g.call('staffSetPassword', t2, 'brand-new-password');
+  assert.throws(() => g.call('staffMe', old), /AUTH/);
+  assert.throws(() => g.call('staffLogin', 'coach@club.nl', 'my-own-password-1'), /incorrect/);
+  assert.ok(g.call('staffLogin', 'coach@club.nl', 'brand-new-password').session);
+  // garbage tokens
+  assert.throws(() => g.call('staffSetPassword', 'x'.repeat(64), 'brand-new-password'), /expired/);
+  assert.throws(() => g.call('checkPwLink', '<script>'), /expired/);
+  // the old way (owner sets a temporary password) still works
+  l = g.call('addStaff', S, 'phys@club.nl', 'Physio', 'temporary-pass-1');
+  assert.equal(l.find(u => u.email === 'phys@club.nl').pending, false);
+  assert.equal(g.mails.length, 2);
+});
