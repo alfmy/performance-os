@@ -27,6 +27,7 @@ Google Apps Script web app; Google Sheets is the database.
 | `Auth.js` | Practitioner accounts, sessions, rate limiting |
 | `Analytics.js` | Flags, baselines, squad series, player profiles (pure functions) |
 | `StaffApi.js` | Practitioner API — every function calls `requireStaff_` first |
+| `Push.js` | Phone reminders: device sign-ups, Firebase sending, the 5-minute reminder clock |
 | `Main.js` | `doGet` router |
 | `Legacy.js` | Sheet menu, Daily Overview / Historical Trends sheets, daily email |
 | `Player.html`, `Staff.html`, `StaffApp.html`, `Styles.html` | UI |
@@ -48,6 +49,21 @@ The crest is the official club file in `assets/crest.png`, used unaltered: heade
 
 Settings → Manage players: add one player, **paste a squad list** (one name per line, up to 60;
 shirt numbers/bullets removed, existing names skipped), copy or reset links, switch players off/on.
+
+## Reminders (phone notifications)
+
+Players open their link from the home-screen app and tap **Turn on** under "Get a reminder".
+Every 5 minutes the server checks the Plan and sends, once a day each, only to players who haven't answered:
+check-in open, check-in closing (30 min before), RPE open, RPE closing (30 min before).
+Staff: Settings → Reminders shows status, Pause/Resume and **Send test**; a bell marks players with reminders on.
+
+- Sending uses Firebase Cloud Messaging (project `gae-performance-f1ca0`). Its private key lives **only** in
+  Apps Script → Project Settings → Script Properties → `FCM_SERVICE_ACCOUNT`. Never put it in git or chat.
+- Public web config is in `config/firebase.json`; `node tools/push/build.js` bundles `docs/push.js`
+  (run `npm install` in `tools/push` first).
+- One-time: in the Apps Script editor run `setupReminders` and allow access (installs the 5-minute trigger).
+- Works in the GitHub Pages app only. iPhone needs iOS 16.4+ and the app opened from the Home Screen;
+  Brave on Android needs "Use Google services for push messaging" switched on.
 
 ## Develop, test, deploy
 

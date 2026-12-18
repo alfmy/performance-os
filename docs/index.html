@@ -16,6 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>
 window.POS_API = "https://script.google.com/macros/s/AKfycbwAIGWk1ZFJKsgtgdMsfFjHeW90GUjSiCEbxTA46NJQjEUvdQA5WeSBHG64q_AMmXa0/exec";
+window.POS_PUSH = {"apiKey":"AIzaSyA3p-PqcZryJJJTAG3WbJ186HBEbDtB9zM","authDomain":"gae-performance-f1ca0.firebaseapp.com","projectId":"gae-performance-f1ca0","storageBucket":"gae-performance-f1ca0.firebasestorage.app","messagingSenderId":"431901220854","appId":"1:431901220854:web:60093ac6c118adf100b1d7","vapidKey":"BFsc-ljIqC241JCFj3e3sGXMSyFHiVspsz8icxnjlhBiGQHv1IA7jjKHKMFPJBqC0uM_9d-ZmbHzNiUAs5cH8JE"};
 window.google = { script: { run: (function mk(ok, fail) {
   return new Proxy({}, { get(_, fn) {
     if (fn === 'withSuccessHandler') return h => mk(h, fail);
@@ -203,6 +204,15 @@ main{max-width:520px;margin:0 auto;padding:0 16px 120px;position:relative;margin
 .receipt div{display:flex;justify-content:space-between;padding:4px 0}
 .receipt span:first-child{color:var(--muted)}
 .foot{text-align:center;font-size:12px;color:var(--faint);margin-top:22px}
+.remind{margin-top:12px;padding:16px 18px;display:flex;align-items:center;gap:14px}
+.remind .bell{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--brand-wash);color:var(--brand2)}
+.remind .bell svg{width:20px;height:20px}
+.remind .txt{flex:1;min-width:0}
+.remind .txt b{display:block;font-size:15px}
+.remind .txt span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.remind.on .bell{background:var(--good-wash);color:var(--good-ink)}
+.remind .off{background:none;border:0;color:var(--muted);font-size:13px;text-decoration:underline;padding:4px}
+.remind .btn{padding:10px 16px}
 </style>
 </head>
 <body>
@@ -212,6 +222,7 @@ main{max-width:520px;margin:0 auto;padding:0 16px 120px;position:relative;margin
 </div><div class="hero-stripe"></div></header>
 <main>
   <div id="view"></div>
+  <section class="card remind" id="remind" hidden aria-live="polite"></section>
   <p class="foot">Your answers are only visible to your staff.</p>
 </main>
 <div class="bar" id="bar" hidden><div class="track" aria-hidden="true"><i id="track"></i></div><div class="bar-in">
@@ -232,7 +243,8 @@ const ICON = {
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
-  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>'
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>'
 };
 const clean = m => String(m || '').replace(/^(Exception|Error):\s*/, '');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -264,6 +276,7 @@ function render(){
   else renderStatus();
   toHero();
   schedulePoll();
+  renderRemind();
 }
 function toHero(){
   const v = $('view'), keep = [v.querySelector(':scope > .hello'), v.querySelector(':scope > .intro')].filter(Boolean);
@@ -411,7 +424,7 @@ function done(s, headline){
   $('bar').hidden = !state.next;
   window.scrollTo({top:0, behavior:'smooth'});
   if (state.next) { toast(headline); render(); }
-  else { renderStatus(headline); toHero(); schedulePoll(); } // the tick card says it; no second message
+  else { renderStatus(headline); toHero(); schedulePoll(); renderRemind(); } // the tick card says it; no second message
 }
 
 function schedulePoll(){
@@ -429,6 +442,78 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state && !state.next && !busy)
     google.script.run.withSuccessHandler(s => { if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); } }).withFailureHandler(()=>{}).checkinState(token);
 });
+
+/* ---------- Reminders (push notifications) ----------
+   Only in the installed web app (GitHub Pages build), only after the player taps the button themselves.
+   Shown on the status screens, never in the middle of a questionnaire. */
+const PUSH = window.POS_PUSH || null;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const canPush = () => !!PUSH && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const deviceName = () => isIOS ? (/iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone') : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
+let pushBusy = false, pushMsg = '';
+let pushMem = '';
+const savedPush = () => { try { return localStorage.getItem('pos_push') || pushMem; } catch (e) { return pushMem; } };
+const setSavedPush = t => { pushMem = t || ''; try { t ? localStorage.setItem('pos_push', t) : localStorage.removeItem('pos_push'); } catch (e) {} };
+function loadPush(){
+  if (window.PosPush) return Promise.resolve(window.PosPush);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'push.js'; s.onload = () => res(window.PosPush); s.onerror = () => rej(Error('Couldn\u2019t load. Check your signal.')); document.head.appendChild(s); });
+}
+function swReady(){ return navigator.serviceWorker.getRegistration().then(r => r || navigator.serviceWorker.register('sw.js')).then(() => navigator.serviceWorker.ready); }
+function run(fn, ...a){ return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...a)); }
+
+function renderRemind(){
+  const el = $('remind');
+  if (!PUSH || BOOT.invalid || !state || state.next) { el.hidden = true; return; }
+  let icon = ICON.bell, title, sub, act = '', on = false;
+  if (!canPush()) {
+    if (!isIOS) { el.hidden = true; return; }
+    title = 'Want a reminder?'; sub = standalone() ? 'Update your iPhone (iOS 16.4 or later) to get reminders.' : 'Add this page to your Home Screen, then open it from there to turn on reminders.';
+  } else if (Notification.permission === 'denied') {
+    title = 'Reminders are blocked'; sub = 'Allow notifications for this app in your phone\u2019s settings, then come back here.';
+  } else if (Notification.permission === 'granted' && savedPush()) {
+    on = true; icon = ICON.check; title = 'Reminders are on'; sub = 'We\u2019ll nudge you when check-in opens and when RPE is ready.';
+    act = '<button type="button" class="off" id="pushOff">Turn off</button>';
+  } else {
+    title = 'Get a reminder'; sub = 'A nudge when check-in opens and when RPE is ready. Nothing else.';
+    act = '<button type="button" class="btn" id="pushOn">Turn on</button>';
+  }
+  if (pushMsg) sub = pushMsg;
+  el.className = 'card remind' + (on ? ' on' : '');
+  el.innerHTML = '<div class="bell">' + icon + '</div><div class="txt"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></div>' + (pushBusy ? '<span class="spinner"></span>' : act);
+  el.hidden = false;
+  if ($('pushOn')) $('pushOn').onclick = pushOn;
+  if ($('pushOff')) $('pushOff').onclick = pushOff;
+}
+function pushOn(){
+  if (pushBusy) return;
+  pushMsg = '';
+  // Ask first, straight from the tap: iPhones only allow the question inside the tap itself.
+  const ask = Notification.requestPermission();
+  pushBusy = true; renderRemind();
+  Promise.resolve(ask).then(p => {
+    if (p !== 'granted') throw Error(p === 'denied' ? '' : 'Tap Turn on again and choose Allow.');
+    return Promise.all([loadPush(), swReady()]);
+  }).then(([P, reg]) => P.token(PUSH, reg))
+    .then(t => run('savePushToken', token, t, deviceName()).then(() => setSavedPush(t)))
+    .then(() => { pushBusy = false; renderRemind(); toast('Reminders are on'); })
+    .catch(e => { pushBusy = false; pushMsg = clean(e && e.message) || ''; renderRemind(); });
+}
+function pushOff(){
+  if (pushBusy) return;
+  const t = savedPush(); pushBusy = true; renderRemind();
+  run('removePushToken', token, t).catch(() => {})
+    .then(() => loadPush().then(P => P.remove(PUSH)).catch(() => {}))
+    .then(() => { setSavedPush(''); pushBusy = false; pushMsg = ''; renderRemind(); toast('Reminders are off'); });
+}
+// Phones sometimes renew their push address: quietly keep the server up to date.
+function refreshPush(){
+  if (!canPush() || Notification.permission !== 'granted' || !savedPush() || BOOT.invalid) return;
+  Promise.all([loadPush(), swReady()]).then(([P, reg]) => P.token(PUSH, reg)).then(t => {
+    if (t && t !== savedPush()) return run('savePushToken', token, t, deviceName()).then(() => setSavedPush(t));
+  }).catch(() => {});
+}
+setTimeout(refreshPush, 4000);
 
 function start(){
   if (BOOT.invalid || state) return render();

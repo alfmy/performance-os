@@ -62,6 +62,21 @@ function create(seed) {
     getUrl: () => 'https://docs.google.com/spreadsheets/d/TEST'
   };
   let lockHeld = false;
+  const triggers = [];
+  const net = {
+    log: [], gone: new Set(),
+    reply(code, body) { return { getResponseCode: () => code, getContentText: () => JSON.stringify(body) }; },
+    handle(url, o) {
+      this.log.push({ url, o });
+      if (/oauth2\.googleapis\.com\/token/.test(url)) return this.reply(200, { access_token: 'AT-' + this.log.length, expires_in: 3600 });
+      if (/fcm\.googleapis\.com/.test(url)) {
+        const m = JSON.parse(o.payload).message;
+        if (this.gone.has(m.token)) return this.reply(404, { error: { status: 'NOT_FOUND', message: 'Requested entity was not found.', details: [{ errorCode: 'UNREGISTERED' }] } });
+        return this.reply(200, { name: 'projects/p/messages/1' });
+      }
+      return this.reply(404, {});
+    }
+  };
   const stats = { openById: 0 };
   const ctx = {
     globalThis: null, console, Date, JSON, Math, Map, Set, Object, Array, String, Number, Error, isFinite, isNaN, parseInt, encodeURIComponent, RegExp,
@@ -72,12 +87,24 @@ function create(seed) {
       getUuid: () => crypto.randomUUID(),
       base64EncodeWebSafe: b => Buffer.from(b.map(x => x & 255)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      newBlob: s => ({ getBytes: () => [...Buffer.from(String(s), 'utf8')].map(b => b > 127 ? b - 256 : b) }),
+      computeRsaSha256Signature: (input, pem) => [...crypto.createSign('RSA-SHA256').update(String(input), 'utf8').sign(pem)].map(b => b > 127 ? b - 256 : b),
       computeDigest: (alg, s) => [...crypto.createHash('sha256').update(String(s), 'utf8').digest()].map(b => b > 127 ? b - 256 : b)
     },
     LockService: { getScriptLock: () => ({ tryLock: () => (lockHeld ? false : (lockHeld = true)), waitLock() { if (lockHeld) throw Error('lock'); lockHeld = true; }, releaseLock() { lockHeld = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; }, getProperties: () => Object.assign({}, props) }) },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
-    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/DEPLOY/exec' }) },
+    ScriptApp: {
+      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/DEPLOY/exec' }),
+      getProjectTriggers: () => triggers.map(h => ({ getHandlerFunction: () => h })),
+      newTrigger: h => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => triggers.push(h) }) }) })
+    },
+    Logger: { log() { } },
+    // Fake Google: answers the OAuth and FCM requests; tests can choose the answer per device token.
+    UrlFetchApp: {
+      fetch: (url, o) => net.handle(url, o),
+      fetchAll: reqs => reqs.map(r => net.handle(r.url, r))
+    },
     MailApp: { sendEmail() { } },
     HtmlService: {
       createHtmlOutputFromFile: n => ({ getContent: () => fs.readFileSync(path.join(SRC, n + '.html'), 'utf8') }),
@@ -97,7 +124,7 @@ function create(seed) {
   context.globalThis = context;
   context.ContentService = { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) };
   fs.readdirSync(SRC).filter(f => f.endsWith('.js')).sort().forEach(f => vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), context, { filename: f }));
-  return { ctx: context, sheets, props, cache, stats, call: (fn, ...a) => context[fn](...a) };
+  return { ctx: context, sheets, props, cache, stats, net, triggers, call: (fn, ...a) => context[fn](...a) };
 }
 
 // Fictional demo database: 22 players, `days` days of history.

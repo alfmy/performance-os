@@ -13,7 +13,8 @@ const API_FUNCTIONS = {
   getPlan: 1, saveWeekPlan: 1, savePlanDay: 1,
   getPlayerLinks: 1, setAppUrl: 1, getSystemInfo: 1,
   listPlayers: 1, addPlayer: 1, addPlayers: 1, updatePlayer: 1, setPlayersActive: 1, resetPlayerLink: 1,
-  listStaff: 1, addStaff: 1, removeStaff: 1, changePassword: 1, signOutEveryone: 1
+  listStaff: 1, addStaff: 1, removeStaff: 1, changePassword: 1, signOutEveryone: 1,
+  savePushToken: 1, removePushToken: 1, getPushInfo: 1, sendTestPush: 1, setPushPaused: 1
 };
 function doPost(e) {
   let out;

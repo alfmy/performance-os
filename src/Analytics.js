@@ -22,7 +22,7 @@ function sd_(a, m) {
   if (a.length < 2) return null;
   return Math.sqrt(a.reduce((t, x) => t + (x - m) * (x - m), 0) / (a.length - 1));
 }
-function num_(x) { return typeof x === 'number' && isFinite(x); }
+function isNum_(x) { return typeof x === 'number' && isFinite(x); }
 
 /** Personal baseline over the `days` days before `date` (excludes date itself): mean, SD and history. */
 function baseline_(id, date, W, R, days) {
@@ -30,9 +30,9 @@ function baseline_(id, date, W, R, days) {
   for (let i = 1; i <= days; i++) {
     const d = addDays_(date, -i);
     const w = W.get(d + '|' + id);
-    if (w) { ws.push(w); if (num_(w.sleep)) s.push(w.sleep); if (num_(w.fatigue)) f.push(w.fatigue); if (num_(w.hours)) h.push(w.hours); }
+    if (w) { ws.push(w); if (isNum_(w.sleep)) s.push(w.sleep); if (isNum_(w.fatigue)) f.push(w.fatigue); if (isNum_(w.hours)) h.push(w.hours); }
     const x = R.get(d + '|' + id);
-    if (x && num_(x.rpe)) r.push(x.rpe);
+    if (x && isNum_(x.rpe)) r.push(x.rpe);
   }
   const b = { sleep: mean_(s), fatigue: mean_(f), hours: mean_(h), rpe: mean_(r), n: ws.length, nr: r.length };
   b.sd = { sleep: sd_(s, b.sleep), fatigue: sd_(f, b.fatigue), hours: sd_(h, b.hours), rpe: sd_(r, b.rpe) };
@@ -40,7 +40,7 @@ function baseline_(id, date, W, R, days) {
   // so it reads on the same scale as the items (1 = one usual day-to-day swing).
   const items = ['sleep', 'hours', 'fatigue'];
   if (items.every(k => b.sd[k] > 0)) {
-    const sums = ws.filter(w => items.every(k => num_(w[k]))).map(w => items.reduce((t, k) => t + (w[k] - b[k]) / b.sd[k], 0));
+    const sums = ws.filter(w => items.every(k => isNum_(w[k]))).map(w => items.reduce((t, k) => t + (w[k] - b[k]) / b.sd[k], 0));
     b.sd.total = sd_(sums, mean_(sums));
   } else b.sd.total = null;
   return b;
@@ -48,7 +48,7 @@ function baseline_(id, date, W, R, days) {
 
 /** Today's z-scores against the baseline. null = not enough history, or the player always gives the same answer. */
 function zScores_(w, rpe, base) {
-  const z = (v, k, n) => n >= Z_MIN && num_(v) && base.sd[k] > 0 ? Math.round((v - base[k]) / base.sd[k] * 100) / 100 : null;
+  const z = (v, k, n) => n >= Z_MIN && isNum_(v) && base.sd[k] > 0 ? Math.round((v - base[k]) / base.sd[k] * 100) / 100 : null;
   const out = { sleep: null, hours: null, fatigue: null, total: null, rpe: z(rpe, 'rpe', base.nr), n: base.n, nr: base.nr, min: Z_MIN };
   if (w) {
     out.sleep = z(w.sleep, 'sleep', base.n); out.hours = z(w.hours, 'hours', base.n); out.fatigue = z(w.fatigue, 'fatigue', base.n);
