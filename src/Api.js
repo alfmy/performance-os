@@ -9,7 +9,7 @@
 const API_FUNCTIONS = {
   checkinState: 1, submitCheckin: 1,
   authStatus: 1, setupOwner: 1, staffLogin: 1, staffLogout: 1, staffMe: 1,
-  getDashboard: 1, getPlayerProfile: 1, setDayType: 1, setRpeStatus: 1,
+  getDashboard: 1, getPlayerProfile: 1, exportWeek: 1, setDayType: 1, setRpeStatus: 1,
   getPlan: 1, saveWeekPlan: 1, savePlanDay: 1,
   getPlayerLinks: 1, setAppUrl: 1, getSystemInfo: 1,
   listPlayers: 1, addPlayer: 1, addPlayers: 1, updatePlayer: 1, setPlayersActive: 1, resetPlayerLink: 1,

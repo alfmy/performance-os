@@ -34,6 +34,25 @@ function getDashboard(session, date) {
   return view;
 }
 
+/** Public (staff): the 7 days up to `date`, every player's answers, for the weekly CSV and printed report. */
+function exportWeek(session, date) {
+  const me = requireStaff_(session);
+  date = validDate_(date);
+  const a = loadAll_(), out = { from: addDays_(date, -6), to: date, days: [], rows: [] };
+  out.grid = squadGrid_(date, 7, a.players, a.W, a.R, a.days);
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays_(date, -i), v = buildDay_(d, a.players, a.W, a.R, a.days), type = out.grid.types[6 - i];
+    out.days.push({ date: d, type: type, summary: v.summary });
+    v.rows.forEach(r => {
+      if (!r.w && r.rpe === null && (!r.missingW || type === 'rest')) return; // a day off: nothing to report
+      out.rows.push({ date: d, id: r.id, name: r.name, w: r.w, rpe: r.rpe, z: r.z.total, missing: !r.w && r.missingW,
+        status: !r.w && r.rpe === null ? 'miss' : status_(r.flags), flags: r.flags.filter(f => f.sev >= 2 && f.code !== 'unable').map(f => f.label) });
+    });
+  }
+  audit_(me.email, 'Exported week', out.from + ' to ' + out.to);
+  return out;
+}
+
 /** Public (staff): individual player profile. */
 function getPlayerProfile(session, id, date) {
   requireStaff_(session);
