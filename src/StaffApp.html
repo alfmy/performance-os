@@ -597,7 +597,7 @@ function openProfile(id){
   document.body.append(scrim, dr);
   requestAnimationFrame(() => { scrim.classList.add('on'); dr.classList.add('on'); });
   scrim.onclick = closeOverlay; $('drClose').onclick = closeOverlay; $('drClose').focus();
-  api('getPlayerProfile', S.session, id, S.date).then(p => { S.profile = p; renderProfile(); }).catch(e => { $('drBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
+  api('getPlayerProfile', S.session, id, S.date).then(p => { S.profile = p; renderProfile(); }).catch(e => { if ($('drBody')) $('drBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
 }
 /* Closing a pop-up with unsaved work asks first: Save / Don't save / Keep editing.
    Anything inside a [data-savewith] block counts; days in the Plan save instantly and never ask. */
@@ -642,6 +642,7 @@ function closeOverlay(){
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('ask')) { $('ask').remove(); return; } const sc = $('scrim'); if (sc && sc.onclick) sc.onclick(); else closeOverlay(); });
 
 function renderProfile(){
+  if (!$('drBody')) return; // closed while it was loading
   const p = S.profile, n = S.profileRange, per = p.periods[n], c = per.current, pv = per.previous;
   const last = p.series[p.series.length - 1];
   const delta = (a, b, better) => {
@@ -779,6 +780,8 @@ function planDayText(d){
 }
 function renderPlan(pl){
   S.plan = pl;
+  // The Plan was closed while a save was still on its way: show the new times on the dashboard instead.
+  if (!$('planBody')) { if (S.data && !$('drawer')) load(); return; }
   const byDate = {}; pl.days.forEach(d => byDate[d.date] = d);
   const last = pl.days[pl.days.length - 1].date;
   const first = pl.today.slice(0, 7), lastM = last.slice(0, 7);
@@ -920,8 +923,9 @@ function openSettings(){
       api('sendTestPush', S.session, w.value).then(() => toast('Test sent to ' + n)).catch(e => toast(e.message, true)).finally(() => $('rTest').disabled = false); };
   }
   api('getPushInfo', S.session).then(showRemind).catch(e => { const b = $('remindBox'); if (b) b.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>'; });
-  $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => $('links').textContent = e.message); };
+  $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => { if ($('links')) $('links').textContent = e.message; }); };
   function showPlayers(ps){
+    if (!$('links')) return; // Settings closed while it was loading
     const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
     const row = p => '<div class="li">' + (p.active ? '<input type="checkbox" class="pick" data-pick="' + esc(p.id) + '" aria-label="Select ' + esc(p.name) + '">' : '') + '<span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active && p.reminders ? ' <span class="muted" title="Reminders on" style="display:inline-flex;width:13px;vertical-align:-1px">' + ICON.bell + '</span>' : '') + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
       + (p.active ? '<button class="btn ghost sm" data-share="' + esc(p.id) + '">Share link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
@@ -973,7 +977,7 @@ function openSettings(){
   }
   $('pwForm').onsubmit = ev => { ev.preventDefault(); api('changePassword', S.session, $('pw0').value, $('pw1').value).then(() => { toast('Password updated'); $('pwForm').reset(); $('pwErr').textContent = ''; }).catch(e => $('pwErr').textContent = e.message); };
   if (admin) {
-    const showStaff = l => { $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.email === S.user.email ? '<span class="chip neutral">' + (u.role === 'owner' ? 'Owner' : 'Admin') + ' \u00b7 you</span>' : (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : u.role === 'admin' ? '<span class="chip neutral">Admin</span>' : '') + (u.pending ? '<span class="chip warn">Not set up yet</span><button class="btn ghost sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>') + (owner && u.role !== 'owner' ? '<button class="btn ghost sm" data-role="' + esc(u.email) + '" data-to="' + (u.role === 'admin' ? 'staff' : 'admin') + '">' + (u.role === 'admin' ? 'Remove admin' : 'Make admin') + '</button>' : '') + (u.role === 'owner' || (u.role === 'admin' && !owner) ? '' : '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>')) + '</div>').join('');
+    const showStaff = l => { if (!$('staff')) return; $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.email === S.user.email ? '<span class="chip neutral">' + (u.role === 'owner' ? 'Owner' : 'Admin') + ' \u00b7 you</span>' : (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : u.role === 'admin' ? '<span class="chip neutral">Admin</span>' : '') + (u.pending ? '<span class="chip warn">Not set up yet</span><button class="btn ghost sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>') + (owner && u.role !== 'owner' ? '<button class="btn ghost sm" data-role="' + esc(u.email) + '" data-to="' + (u.role === 'admin' ? 'staff' : 'admin') + '">' + (u.role === 'admin' ? 'Remove admin' : 'Make admin') + '</button>' : '') + (u.role === 'owner' || (u.role === 'admin' && !owner) ? '' : '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>')) + '</div>').join('');
       $('staff').querySelectorAll('[data-role]').forEach(b => b.onclick = () => { const to = b.dataset.to; if (to === 'admin' && !confirm('Make ' + b.dataset.role + ' an admin? They can add and remove staff and send password-reset links, including for you.')) return; b.disabled = true; api('setStaffRole', S.session, b.dataset.role, to).then(l => { showStaff(l); toast(to === 'admin' ? 'Now an admin' : 'Back to staff'); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
       $('staff').querySelectorAll('[data-slink]').forEach(b => b.onclick = () => {
         if (b.textContent === 'Reset password' && !confirm('Make a reset link for ' + b.dataset.slink + '? Their current password keeps working until they use it.')) return;
