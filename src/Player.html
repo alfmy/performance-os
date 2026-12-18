@@ -274,6 +274,8 @@ $('send').onclick = () => {
   google.script.run
     .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : label + ' received at ' + res.time); })
     .withFailureHandler(err => {
+      // No connection (or it hung): keep it on the phone; it sends itself, and a copy that did arrive is not saved twice.
+      if (OFFLINE.test(clean(err && err.message))) { setBusy(false); return queueAnswer(d, label); }
       // The save may have succeeded even if the response was lost: check before showing an error.
       google.script.run
         .withSuccessHandler(s => {
