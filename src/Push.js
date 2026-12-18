@@ -9,7 +9,7 @@
  */
 const PUSH_HEADERS = ['Player ID', 'Device token', 'Device', 'Added', 'Last sent', 'Last error'];
 const PUSH_MAX_DEVICES = 4;      // per player: phone, tablet, a reinstall...
-const PUSH_NUDGE_MIN = 30;       // minutes before a window closes
+const PUSH_NUDGE_MIN = 15;       // minutes before a window closes
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
 function pushKey_() {
@@ -248,4 +248,11 @@ function setPushPaused(session, paused) {
   if (paused) props_().setProperty('push_paused', '1'); else props_().deleteProperty('push_paused');
   audit_(me.email, paused ? 'Paused reminders' : 'Resumed reminders', '');
   return getPushInfo(session);
+}
+
+/** After today's times change: reminders whose (new) time is still ahead can go out again today. */
+function rearmReminders_() {
+  const date = day_(), info = dayInfo_(date), now = nowHm_(), P = props_();
+  const at = { 'w-open': info.wOpen, 'w-last': info.wClose && hmAdd_(info.wClose, -PUSH_NUDGE_MIN), 'r-open': info.openAt, 'r-last': info.closeAt && hmAdd_(info.closeAt, -PUSH_NUDGE_MIN) };
+  Object.keys(at).forEach(k => { if (at[k] && now < at[k]) P.deleteProperty('pushed:' + date + ':' + k); });
 }

@@ -62,7 +62,7 @@ The app sends no email: the club's mail is on Outlook and its domain does not al
 
 Players open their link from the home-screen app and tap **Turn on** under "Get a reminder".
 Every 5 minutes the server checks the Plan and sends, once a day each, only to players who haven't answered:
-check-in open, check-in closing (30 min before), RPE open, RPE closing (30 min before).
+check-in open, check-in closing (15 min before), RPE open, RPE closing (15 min before).
 Staff: Settings → Reminders shows status, Pause/Resume and **Send test**; a bell marks players with reminders on.
 
 - Sending uses Firebase Cloud Messaging (project `gae-performance-f1ca0`). Its private key lives **only** in

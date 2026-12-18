@@ -464,7 +464,7 @@ function run(fn, ...a){ return new Promise((ok, no) => google.script.run.withSuc
 
 function renderRemind(){
   const el = $('remind');
-  if (!PUSH || BOOT.invalid || !state || state.next) { el.hidden = true; return; }
+  if (!PUSH || BOOT.invalid || !state) { el.hidden = true; return; }
   let icon = ICON.bell, title, sub, act = '', on = false;
   if (!canPush()) {
     if (!isIOS) { el.hidden = true; return; }
