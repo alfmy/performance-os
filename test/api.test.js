@@ -540,3 +540,18 @@ test('answers saved on the phone without signal count for the time they were giv
   assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: real.getTime() + 3600000 })), /closed/);
   assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: 'x' })), /closed/);
 });
+
+test('squad heat-map: every active player, 14 days, same rules as Today', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  g.call('submitCheckin', tok(1), Object.assign({}, W, { ready: 'No' }));
+  const d = g.call('getDashboard', S, '');
+  assert.equal(d.grid.dates.length, 14); assert.equal(d.grid.dates[13], TODAY);
+  assert.equal(d.grid.rows.length, d.rows.length);
+  const p1 = d.grid.rows.find(r => r.id === g.sheets.Players.data[1][0]);
+  assert.equal(p1.cells[13].s, 'stop');
+  const ok = new Set(['stop', 'act', 'rev', 'ok', 'miss', 'rest']);
+  d.grid.rows.forEach(r => r.cells.forEach(c => assert.ok(ok.has(c.s))));
+  // a player who flags today is amber/red in the grid exactly when Today lists them
+  d.rows.forEach(r => { const c = d.grid.rows.find(x => x.id === r.id).cells[13]; assert.equal(['stop', 'act', 'rev'].includes(c.s), r.attention, r.name); });
+});
