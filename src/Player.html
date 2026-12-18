@@ -135,6 +135,8 @@ function render(){
     $('view').innerHTML = stateCard('bad', ICON.x, 'This link isn\u2019t working', 'Ask your staff for your personal check-in link.');
     return;
   }
+  if (!state.local) keepState(state);
+  state = overlay(state);
   $('date').textContent = fmtDate(state.date);
   $('bar').hidden = !state.next;
   if (state.next === 'wellness') renderWellness();
@@ -156,11 +158,12 @@ function stateCard(kind, icon, title, msg, extra){
 function renderStatus(receipt){
   const s = state;
   // A fresh submit always ends on a green tick that pulses once (the server has already saved by now).
-  const icon = receipt ? ICON.check : s.kind==='rest' ? ICON.moon : s.kind==='waiting' ? ICON.clock : ICON.check;
+  const icon = receipt ? ICON.check : s.kind==='rest' ? ICON.moon : s.kind==='waiting' || s.kind==='queued' ? ICON.clock : ICON.check;
   const cls = receipt || s.kind==='done' ? 'good' : 'wait';
+  const q = myQ(), wq = q.some(x => x.d.type === 'wellness'), rq = q.some(x => x.d.type === 'rpe');
   let extra = '<div class="receipt">'
-    + '<div><span>Wellbeing</span><span>'+(s.dayType==='rest'?'Not needed':s.wellbeingDone?'\u2713 Received':s.rpeStatus!=='not_released'?'Missed':'Not yet')+'</span></div>'
-    + '<div><span>RPE</span><span>'+(s.rpeDone?'\u2713 Received':s.dayType==='rest'?'Not needed':s.rpeStatus==='closed'?'Closed':'After training')+'</span></div></div>';
+    + '<div><span>Wellbeing</span><span>'+(wq?'Saved \u00b7 not sent yet':s.dayType==='rest'?'Not needed':s.wellbeingDone?'\u2713 Received':s.rpeStatus!=='not_released'?'Missed':'Not yet')+'</span></div>'
+    + '<div><span>RPE</span><span>'+(rq?'Saved \u00b7 not sent yet':s.rpeDone?'\u2713 Received':s.dayType==='rest'?'Not needed':s.rpeStatus==='closed'?'Closed':'After training')+'</span></div></div>';
   $('view').innerHTML = (receipt ? '' : '<h1 class="hello">Hi '+esc(s.name)+'</h1>') + stateCard(cls, icon, receipt || s.title, s.message, extra);
 }
 
@@ -279,7 +282,7 @@ $('send').onclick = () => {
           if (saved) done(s, label + ' received');
           else showErr(clean(err && err.message) || 'Couldn\u2019t send. Check your connection and tap Submit again.');
         })
-        .withFailureHandler(() => { setBusy(false); showErr('No connection. Your answers are still here \u2014 tap Submit again.'); })
+        .withFailureHandler(() => { setBusy(false); queueAnswer(d, label); })
         .checkinState(token);
     })
     .submitCheckin(token, d);
@@ -309,6 +312,53 @@ document.addEventListener('visibilitychange', () => {
     google.script.run.withSuccessHandler(s => { if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); } }).withFailureHandler(()=>{}).checkinState(token);
 });
 
+/* ---------- No signal: answers wait on the phone and send themselves ----------
+   A submit that can't reach the server is kept on this phone with the time it was given, and sent
+   as soon as there's a connection (when the app comes back into view, when the phone gets signal,
+   or every 20 s while it's open). The server accepts it for that time if it was earlier today. */
+const OFFLINE = /No connection|NetworkError|HTTP 0|Failed to fetch|Load failed|network/i;
+let memQ = [], flushing = false;
+const loadQ = () => { try { return JSON.parse(localStorage.getItem('pos_queue') || '[]'); } catch (e) { return memQ; } };
+const saveQ = q => { memQ = q; try { q.length ? localStorage.setItem('pos_queue', JSON.stringify(q)) : localStorage.removeItem('pos_queue'); } catch (e) {} };
+const myQ = () => loadQ().filter(x => x.token === token);
+const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function keepState(s){ try { localStorage.setItem('pos_state', JSON.stringify({ token: token, day: localDay(), s: s })); } catch (e) {} }
+function cachedState(){ try { const c = JSON.parse(localStorage.getItem('pos_state') || 'null'); return c && c.token === token && c.day === localDay() && c.s.date === localDay() ? c.s : null; } catch (e) { return null; } }
+function overlay(s){
+  const q = myQ(); if (!q.length || !s) return s;
+  const w = q.some(x => x.d.type === 'wellness'), r = q.some(x => x.d.type === 'rpe');
+  if (!((w && s.next === 'wellness') || (r && s.next === 'rpe'))) return s;
+  return Object.assign({}, s, { next: '', kind: 'queued', local: true, title: 'Saved on your phone', message: 'No signal right now. It sends by itself as soon as you have a connection \u2014 you can close the app.', wellbeingDone: s.wellbeingDone || w, rpeDone: s.rpeDone || r });
+}
+function queueAnswer(d, label){
+  saveQ(loadQ().filter(x => !(x.token === token && x.d.type === d.type)).concat([{ token: token, d: d, at: Date.now(), label: label }]));
+  ans = {}; rpe = 0;
+  state = Object.assign({}, state, { local: true });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  render();
+}
+function flush(){
+  const q = myQ();
+  if (flushing || !q.length || BOOT.invalid) return;
+  const x = q[0], drop = () => saveQ(loadQ().filter(y => !(y.token === x.token && y.at === x.at)));
+  flushing = true;
+  run('submitCheckin', token, Object.assign({}, x.d, { at: x.at })).then(res => {
+    drop(); flushing = false;
+    state = res.state; if (!busy) render();
+    toast(x.label + ' sent');
+    flush();
+  }).catch(e => {
+    flushing = false;
+    const m = clean(e && e.message);
+    if (OFFLINE.test(m)) return; // still no signal: try again later
+    drop(); // the server said no (e.g. answered after it closed): don't keep retrying
+    run('checkinState', token).then(s => { state = s; if (!busy) render(); showErr('Your saved ' + x.label.toLowerCase() + ' couldn\u2019t be sent: ' + m); }).catch(() => {});
+  });
+}
+addEventListener('online', flush);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
+setInterval(flush, 20000);
+
 /* ---------- Reminders (push notifications) ----------
    Only in the installed web app (GitHub Pages build), only after the player taps the button themselves.
    Shown on the status screens, never in the middle of a questionnaire. */
@@ -330,7 +380,7 @@ function run(fn, ...a){ return new Promise((ok, no) => google.script.run.withSuc
 
 function renderRemind(){
   const el = $('remind');
-  if (!PUSH || BOOT.invalid || !state || state.next) { el.hidden = true; return; }
+  if (!PUSH || BOOT.invalid || !state) { el.hidden = true; return; }
   let icon = ICON.bell, title, sub, act = '', on = false;
   if (!canPush()) {
     if (!isIOS) { el.hidden = true; return; }
@@ -385,9 +435,11 @@ function start(){
   if (BOOT.invalid || state) return render();
   $('view').innerHTML = '<section class="card state"><span class="spinner"></span></section>';
   google.script.run
-    .withSuccessHandler(s => { state = s; render(); })
+    .withSuccessHandler(s => { state = s; render(); flush(); })
     .withFailureHandler(e => {
       if (/Invalid link/.test(e && e.message)) { BOOT.invalid = true; return render(); }
+      const c = cachedState();
+      if (c) { state = Object.assign(c, { local: true }); render(); toast('No signal \u2014 you can still answer'); return; }
       $('view').innerHTML = stateCard('bad', ICON.x, 'Can\u2019t connect', 'Check your signal, then try again.', '<button class="btn" style="margin-top:18px" onclick="start()">Try again</button>');
     })
     .checkinState(token);

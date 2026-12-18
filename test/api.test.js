@@ -406,7 +406,7 @@ test('push reminders: opt-in per phone, follow the Plan, only to players who sti
   withNow(g, '08:00', () => g.call('submitCheckin', tok(1), W));
   g.net.gone.add(dev(3));
   const before = fcm().length;
-  withNow(g, '10:00', () => {
+  withNow(g, '10:16', () => {
     const log = g.call('pushReminders');
     const sent = fcm().slice(before);
     assert.deepEqual(sent.map(m => m.token), [dev(2), dev(3)]); // not player 1: already answered
@@ -421,7 +421,7 @@ test('push reminders: opt-in per phone, follow the Plan, only to players who sti
   g.call('setPushPaused', S, true);
   withNow(g, '17:40', () => assert.deepEqual(g.call('pushReminders'), []));
   g.call('setPushPaused', S, false);
-  withNow(g, '17:40', () => assert.match(g.call('pushReminders')[0], /r-last: 2 sent/));
+  withNow(g, '17:46', () => assert.match(g.call('pushReminders')[0], /r-last: 2 sent/));
   // a test reminder from staff
   const pid = g.sheets.Players.data[2][0];
   assert.equal(g.call('sendTestPush', S, pid).sent, 1);
@@ -476,4 +476,96 @@ test('staff links: invite sets own password via a one-time link; owner makes res
   l = g.call('addStaff', S2, 'phys@club.nl', 'Physio', 'temporary-pass-1');
   assert.equal(l.find(u => u.email === 'phys@club.nl').pending, false);
   assert.equal(g.mails.length, 0);
+});
+
+test('admins: can add staff and make reset links (also for the owner), cannot make admins or remove the owner', () => {
+  const { g } = env();
+  const S = staff(g); // owner o@c.nl
+  g.call('addStaff', S, 'ad@c.nl', 'Ada Admin', 'admin-password-1');
+  g.call('addStaff', S, 'st@c.nl', 'Stan Staff', 'staff-password-1');
+  const A = g.call('staffLogin', 'ad@c.nl', 'admin-password-1').session;
+  const T = g.call('staffLogin', 'st@c.nl', 'staff-password-1').session;
+  assert.throws(() => g.call('listStaff', A), /owner or an admin/);
+  assert.throws(() => g.call('setStaffRole', T, 'ad@c.nl', 'admin'), /owner/);
+  const l = g.call('setStaffRole', S, 'ad@c.nl', 'admin');
+  assert.equal(l.find(u => u.email === 'ad@c.nl').role, 'admin');
+  assert.throws(() => g.call('setStaffRole', A, 'st@c.nl', 'admin'), /owner/, 'only the owner makes admins');
+  assert.throws(() => g.call('setStaffRole', S, 'o@c.nl', 'staff'), /stays the owner/);
+  // admin: add staff, share invites, reset links — including for the owner
+  const nl = g.call('addStaff', A, 'new@c.nl', 'Nina New', '');
+  assert.equal(nl.find(u => u.email === 'new@c.nl').link.kind, 'invite');
+  assert.equal(g.call('staffLink', A, 'o@c.nl').kind, 'reset');
+  assert.throws(() => g.call('staffLink', A, 'ad@c.nl'), /Change password/);
+  assert.throws(() => g.call('removeStaff', A, 'o@c.nl'), /owner can.t be removed/);
+  g.call('removeStaff', A, 'new@c.nl');
+  // staff: none of it; owner-only settings stay owner-only
+  assert.throws(() => g.call('staffLink', T, 'o@c.nl'), /owner or an admin/);
+  assert.throws(() => g.call('addStaff', T, 'x@c.nl', 'X', ''), /owner or an admin/);
+  assert.throws(() => g.call('setAppUrl', A, 'https://x.test/'), /account owner/);
+  assert.throws(() => g.call('signOutEveryone', A), /account owner/);
+  // back to staff
+  g.call('setStaffRole', S, 'ad@c.nl', 'staff');
+  assert.throws(() => g.call('listStaff', A), /owner or an admin/);
+});
+
+test('changing today\'s times re-arms reminders that are still ahead', () => {
+  const { g } = env();
+  const S = staff(g), today = TODAY;
+  g.props['pushed:' + today + ':w-open'] = '07:00';
+  g.props['pushed:' + today + ':r-open'] = '12:30';
+  withNow(g, '07:40', () => g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:45', wClose: '10:00', openAt: '12:00', closeAt: '17:00' }));
+  assert.equal(g.props['pushed:' + today + ':w-open'], undefined, 'new opening time is ahead: can send again');
+  assert.equal(g.props['pushed:' + today + ':r-open'], undefined);
+  g.props['pushed:' + today + ':w-open'] = '07:45';
+  withNow(g, '08:00', () => g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:45', wClose: '10:30', openAt: '12:00', closeAt: '17:00' }));
+  assert.equal(g.props['pushed:' + today + ':w-open'], '07:45', 'already past: not sent twice');
+});
+
+test('answers saved on the phone without signal count for the time they were given (today only)', (t) => {
+  const real = new Date();
+  if (real.getHours() < 2) return t.skip('needs an hour of today behind us');
+  const { g, tok } = env();
+  const S = staff(g), hm = ms => fmt(new Date(ms), TZ, 'HH:mm');
+  // wellness closed 30 minutes ago
+  g.call('savePlanDay', S, TODAY, { type: 'training', wOpen: '', wClose: hm(real.getTime() - 30 * 60000), openAt: '', closeAt: '' });
+  assert.throws(() => g.call('submitCheckin', tok(1), Object.assign({}, W)), /closed/);
+  // answered an hour ago with no signal: accepted, stamped with that time
+  const at = real.getTime() - 60 * 60000;
+  const r = g.call('submitCheckin', tok(1), Object.assign({}, W, { at: at }));
+  assert.equal(r.ok, true);
+  const row = g.sheets.Wellbeing.data[g.sheets.Wellbeing.data.length - 1];
+  assert.equal(new Date(row[0]).getTime(), at);
+  // yesterday, or the future: ignored, so the window is judged now and it's closed
+  assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: real.getTime() - 26 * 3600000 })), /closed/);
+  assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: real.getTime() + 3600000 })), /closed/);
+  assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: 'x' })), /closed/);
+});
+
+test('squad heat-map: every active player, 14 days, same rules as Today', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  g.call('submitCheckin', tok(1), Object.assign({}, W, { ready: 'No' }));
+  const d = g.call('getDashboard', S, '');
+  assert.equal(d.grid.dates.length, 14); assert.equal(d.grid.dates[13], TODAY);
+  assert.equal(d.grid.rows.length, d.rows.length);
+  const p1 = d.grid.rows.find(r => r.id === g.sheets.Players.data[1][0]);
+  assert.equal(p1.cells[13].s, 'stop');
+  const ok = new Set(['stop', 'act', 'rev', 'ok', 'miss', 'rest']);
+  d.grid.rows.forEach(r => r.cells.forEach(c => assert.ok(ok.has(c.s))));
+  // a player who flags today is amber/red in the grid exactly when Today lists them
+  d.rows.forEach(r => { const c = d.grid.rows.find(x => x.id === r.id).cells[13]; assert.equal(['stop', 'act', 'rev'].includes(c.s), r.attention, r.name); });
+});
+
+test('weekly export: staff only, 7 days, one row per answer or missed training day, audited', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  assert.throws(() => g.call('exportWeek', tok(1), ''), /sign in|Session|AUTH/i);
+  g.call('submitCheckin', tok(1), Object.assign({}, W, { ready: 'No', notes: '=HYPERLINK("x")' }));
+  const x = g.call('exportWeek', S, '');
+  assert.equal(x.days.length, 7); assert.equal(x.to, TODAY); assert.equal(x.grid.dates.length, 7);
+  const mine = x.rows.find(r => r.date === TODAY && r.id === g.sheets.Players.data[1][0]);
+  assert.equal(mine.status, 'stop'); assert.ok(!mine.flags.includes('Unable to train'));
+  x.rows.forEach(r => assert.ok(r.date >= x.from && r.date <= x.to));
+  x.days.forEach((d, i) => { if (d.type === 'rest') assert.ok(!x.rows.some(r => r.date === d.date && r.status === 'miss')); });
+  assert.ok(g.sheets.Audit.data.some(r => r[2] === 'Exported week'));
 });

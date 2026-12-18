@@ -71,6 +71,7 @@ let player = read('Player.html')
 let staff = read('Staff.html')
   .replace(/<base target="_top">/, '')
   .replace("<?!= include_('Styles') ?>", read('Styles.html')).replace("<?!= include_('Brand') ?>", read('Brand.html'))
+  .replace("<?!= include_('Vendor') ?>", () => read('Vendor.html'))
   .replace("<?!= include_('StaffApp') ?>", read('StaffApp.html'))
   .replace('<?!= boot ?>', JSON.stringify({ version }))
   .replace('<head>', '<head>\n' + head(BRAND.club + ' ' + BRAND.app, BRAND.short + ' ' + BRAND.app, 'staff.webmanifest'));
