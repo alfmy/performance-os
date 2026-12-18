@@ -357,3 +357,75 @@ test('z-scores: own rolling 28 days, need 7 earlier check-ins, review at -1.5, a
   same.set(day(-29) + '|Q', { sleep: 1, hours: 3, fatigue: 1 });
   assert.equal(g.call('baseline_', 'Q', day(0), same, new Map(), 28).n, 9);
 });
+
+test('push reminders: opt-in per phone, follow the Plan, only to players who still need to answer, once a day', () => {
+  const crypto = require('crypto');
+  const { g, tok } = env();
+  const S = staff(g), today = TODAY;
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  // no key yet: nothing happens, nothing breaks
+  assert.deepEqual(g.call('pushReminders'), []);
+  g.props.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: 'gae-test', client_email: 'sender@gae-test.iam.gserviceaccount.com', private_key: pem });
+
+  // players switch on reminders on their own phones; tokens are checked; a player can only remove their own
+  const dev = i => 'fcm-device-token-' + i + ':APA91b' + 'x'.repeat(40);
+  assert.equal(g.call('savePushToken', tok(1), dev(1), 'iPhone').on, true);
+  g.call('savePushToken', tok(2), dev(2), 'Android');
+  g.call('savePushToken', tok(3), dev(3), 'Android');
+  g.call('savePushToken', tok(1), dev(1), 'iPhone'); // same phone again: no duplicate
+  assert.throws(() => g.call('savePushToken', tok(4), '<script>', ''), /could not be set up/);
+  assert.throws(() => g.call('savePushToken', 'not-a-player-token', dev(9), ''), /Invalid link/);
+  g.call('removePushToken', tok(4), dev(3)); // not theirs: ignored
+  assert.equal(g.sheets.Push.data.length - 1, 3);
+  const info = g.call('getPushInfo', S);
+  assert.equal(info.key, true); assert.equal(info.players, 3); assert.equal(info.trigger, false);
+  assert.equal(g.call('listPlayers', S).find(p => p.id === g.sheets.Players.data[1][0]).reminders, 1);
+  assert.throws(() => g.call('getPushInfo', 'bad'), /AUTH/);
+
+  // setup from the editor: installs the trigger once and checks the key with a validate-only request
+  assert.match(g.call('setupReminders'), /Sending key works for project gae-test/);
+  g.call('setupReminders'); assert.deepEqual(g.triggers, ['pushReminders']);
+  const valid = g.net.log.find(x => /fcm/.test(x.url)); assert.equal(JSON.parse(valid.o.payload).validate_only, true);
+  // the OAuth assertion is a real RS256 JWT signed with the key, for the FCM scope
+  const jwt = g.net.log.find(x => /oauth2/.test(x.url)).o.payload.assertion.split('.');
+  assert.ok(crypto.verify('RSA-SHA256', Buffer.from(jwt[0] + '.' + jwt[1]), publicKey, Buffer.from(jwt[2], 'base64url')));
+  assert.equal(JSON.parse(Buffer.from(jwt[1], 'base64url')).scope, 'https://www.googleapis.com/auth/firebase.messaging');
+
+  const fcm = () => g.net.log.filter(x => /fcm/.test(x.url) && !JSON.parse(x.o.payload).validate_only).map(x => JSON.parse(x.o.payload).message);
+  g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:00', wClose: '10:30', openAt: '12:30', closeAt: '18:00' });
+  withNow(g, '06:55', () => assert.deepEqual(g.call('pushReminders'), []));
+  withNow(g, '07:00', () => {
+    const log = g.call('pushReminders');
+    assert.match(log[0], /w-open: 3 sent/);
+    assert.deepEqual(fcm().map(m => m.data.title), ['Morning check-in is open', 'Morning check-in is open', 'Morning check-in is open']);
+    assert.equal(fcm()[0].webpush.headers.Urgency, 'high');
+    assert.deepEqual(g.call('pushReminders'), []); // once only
+  });
+  // player 1 answers; player 3's phone has gone (app removed): Google says UNREGISTERED and the row is removed
+  withNow(g, '08:00', () => g.call('submitCheckin', tok(1), W));
+  g.net.gone.add(dev(3));
+  const before = fcm().length;
+  withNow(g, '10:00', () => {
+    const log = g.call('pushReminders');
+    const sent = fcm().slice(before);
+    assert.deepEqual(sent.map(m => m.token), [dev(2), dev(3)]); // not player 1: already answered
+    assert.equal(sent[0].data.title, 'Check-in closes at 10:30');
+    assert.match(log[0], /w-last: 1 sent/);
+  });
+  assert.equal(g.sheets.Push.data.length - 1, 2);
+  // RPE opens on schedule; nobody has answered RPE yet
+  const b2 = fcm().length;
+  withNow(g, '12:31', () => { g.call('pushReminders'); assert.deepEqual(fcm().slice(b2).map(m => m.data.title), ['How hard was training?', 'How hard was training?']); });
+  // paused by staff: nothing more goes out
+  g.call('setPushPaused', S, true);
+  withNow(g, '17:40', () => assert.deepEqual(g.call('pushReminders'), []));
+  g.call('setPushPaused', S, false);
+  withNow(g, '17:40', () => assert.match(g.call('pushReminders')[0], /r-last: 2 sent/));
+  // a test reminder from staff
+  const pid = g.sheets.Players.data[2][0];
+  assert.equal(g.call('sendTestPush', S, pid).sent, 1);
+  assert.throws(() => g.call('sendTestPush', S, g.sheets.Players.data[5][0]), /hasn.t turned on reminders/);
+  // rest days: nothing
+  assert.equal(g.call('dueReminders_', { type: 'rest', wellness: 'open', rpe: 'open', wOpen: '07:00' }, '09:00').length, 0);
+});

@@ -10,11 +10,14 @@ const OUT = process.argv[3] || path.join(ROOT, 'docs');
 if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(API || '')) { console.error('Usage: build-web.js <exec url>'); process.exit(1); }
 const version = (fs.readFileSync(path.join(SRC, 'Db.js'), 'utf8').match(/APP_VERSION = '([^']+)'/) || [])[1];
 const BRAND = require('./brand');
+// Public Firebase web config (no secrets): lets players switch on push reminders.
+const PUSH = (() => { try { const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'firebase.json'), 'utf8')); delete c._note; return c.vapidKey && fs.existsSync(path.join(OUT, 'push.js')) ? c : null; } catch (e) { return null; } })();
 const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 fs.mkdirSync(OUT, { recursive: true });
 
 const SHIM = `
 window.POS_API = ${JSON.stringify(API)};
+window.POS_PUSH = ${JSON.stringify(PUSH)};
 window.google = { script: { run: (function mk(ok, fail) {
   return new Proxy({}, { get(_, fn) {
     if (fn === 'withSuccessHandler') return h => mk(h, fail);
@@ -95,6 +98,22 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; })
     .catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
+// Reminders: the server sends data-only messages; show them the same way on every phone.
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  const m = d.data || d.notification || d;
+  e.waitUntil(self.registration.showNotification(m.title || ${JSON.stringify(BRAND.short + ' check-in')}, {
+    body: m.body || '', icon: 'icon-192.png', badge: 'favicon-32.png', tag: m.tag || 'pos', renotify: true, data: { url: m.url || './' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    const w = ws.find(x => x.url.indexOf(self.registration.scope) === 0 && x.url.indexOf('staff.html') < 0);
+    return w ? w.focus() : clients.openWindow(url); // an open app refreshes itself when it comes back into view
+  }));
 });
 `);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
