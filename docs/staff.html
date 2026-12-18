@@ -22,13 +22,20 @@ window.google = { script: { run: (function mk(ok, fail) {
     if (fn === 'withSuccessHandler') return h => mk(h, fail);
     if (fn === 'withFailureHandler') return h => mk(ok, h);
     return (...args) => {
-      const attempt = n => fetch(window.POS_API, { method: 'POST', credentials: 'omit', redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .catch(e => { if (n > 0) return new Promise(res => setTimeout(res, 800)).then(() => attempt(n - 1)); throw e; });
+      // Phones (iPhones especially) can leave a request hanging when the signal drops or the app goes to the
+      // background. Never wait forever: after 25 s it counts as no connection (a check-in is then kept on the
+      // phone and sent later; the server ignores a second copy, so nothing is saved twice).
+      const attempt = n => {
+        const ac = window.AbortController ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 25000);
+        return fetch(window.POS_API, { method: 'POST', credentials: 'omit', redirect: 'follow', signal: ac ? ac.signal : undefined,
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+          .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .finally(() => clearTimeout(t))
+          .catch(e => { if (n > 0 && e.name !== 'AbortError') return new Promise(res => setTimeout(res, 800)).then(() => attempt(n - 1)); throw e; });
+      };
       // Reads retry once on network failure; submissions are idempotent server-side so a retry is safe too.
       attempt(1).then(r => r.ok ? ok && ok(r.v) : fail && fail(new Error(r.e)),
-                      () => fail && fail(new Error('No connection. Check your signal and try again.')));
+                      e => fail && fail(new Error(e && e.name === 'AbortError' ? 'No connection: this took too long. Check your signal and try again.' : 'No connection. Check your signal and try again.')));
     };
   } });
 })() } };
@@ -178,25 +185,55 @@ body[data-view="squad"] .tabs{margin-bottom:12px}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .head h1 span{color:var(--muted);font-weight:500}
 .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.ctl{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:6px 6px 6px 12px;box-shadow:var(--shadow)}
+.controls{background:#fff;border-radius:14px;padding:5px 6px 5px 4px;box-shadow:var(--shadow);gap:4px!important}
+.ctl{display:flex;align-items:center;gap:8px;padding:0 0 0 10px}
+.cdiv{width:1px;align-self:stretch;background:var(--line);margin:4px 6px}
 .ctl .lab{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .hist{background:var(--warn-wash);color:var(--warn-ink);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:550;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
-.kpi{padding:18px;display:flex;flex-direction:column;gap:6px;min-height:142px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-bottom:22px;padding:0;overflow:hidden}
+.kpi{padding:16px 20px 15px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.kpi+.kpi{box-shadow:inset 1px 0 0 var(--line)}
+.kpi .k-main{display:flex;align-items:center;gap:12px;min-height:40px}
+.kpi .k-word{font-size:21px;font-weight:620;letter-spacing:-.02em}
+.ring{width:38px;height:38px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke:var(--hover);stroke-width:3.5}
+.ring circle.on{stroke:var(--data);stroke-linecap:round;transition:stroke-dasharray .5s}
+.ring circle.on.full{stroke:var(--good)}
 .kpi .k-lab{font-size:13px;font-weight:600;color:var(--muted);display:flex;align-items:center}
-.kpi .k-val{font-size:34px;font-weight:680;letter-spacing:-.03em;line-height:1.1}
+.kpi .k-val{font-size:30px;font-weight:680;letter-spacing:-.03em;line-height:1.1}
 .kpi .k-val small{font-size:17px;color:var(--muted);font-weight:550}
-.kpi .k-sub{font-size:13px;color:var(--muted);margin-top:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kpi .k-sub{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .meter{height:6px;border-radius:3px;background:var(--hover);overflow:hidden}
 .meter i{display:block;height:100%;border-radius:3px;background:var(--data)}
 .link{background:none;border:0;color:var(--text);font-weight:600;padding:0}
 .link:hover{text-decoration:underline}
 .sec{margin-bottom:26px}
 .sec-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
-.att{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
-.att .card{padding:16px;display:flex;flex-direction:column;gap:10px;cursor:pointer;border:0;text-align:left;width:100%;transition:transform .1s,box-shadow .15s}
-.att .card:hover{box-shadow:0 2px 4px rgba(0,0,0,.05),0 10px 28px rgba(0,0,0,.08)}
-.att .who{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:16px}
+.tgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.tgrid>.sec{margin-bottom:0}
+.att{padding:0;overflow:hidden}
+.arow{display:grid;grid-template-columns:200px minmax(0,1fr) 14px;gap:6px 18px;align-items:start;padding:14px 18px;border:0;background:none;text-align:left;width:100%;font:inherit;color:inherit;cursor:pointer;transition:background .12s}
+.arow+.arow{box-shadow:inset 0 1px 0 var(--line)}
+.arow:hover{background:#fafafb}
+.arow .what{display:flex;flex-direction:column;gap:4px;min-width:0}
+.arow .chev{color:var(--muted);font-size:20px;line-height:1;align-self:center}
+.att .who{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-weight:650;font-size:15.5px}
+.side{position:sticky;top:calc(var(--hh,64px) + 60px)}
+.side .sec-h{display:none}
+.sidecard{padding:14px 16px 16px}
+.sidecard hr{border:0;border-top:1px solid var(--line);margin:12px -16px}
+.side-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.side-h h3{font-size:13px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0}
+.side-h .ct{font-size:12px;font-weight:650;background:var(--hover);border-radius:999px;padding:1px 8px}
+.srow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:5px 6px;margin:0 -6px;border-radius:8px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.srow:hover{background:var(--hover)}
+.srow i.hm{height:18px;min-width:18px;width:18px;font-size:10px;border-radius:5px}
+.srow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550;font-size:14px}
+.srow .tm{color:var(--muted);font-size:13px}
+.names{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.names button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;color:var(--text);cursor:pointer}
+.names button:hover{border-color:var(--brand);color:var(--brand)}
+.sidecard .link.small{font-size:13px;margin-top:6px}
 .att .act{font-size:14.5px;color:var(--text);line-height:1.4}
 .att .why{font-size:13px;color:var(--muted);line-height:1.4}
 .att .note{font-size:12.5px;color:var(--muted);background:none;padding:0;margin:0;font-style:italic}
@@ -224,7 +261,7 @@ td.name{font-weight:620}
 .st.none,.st.ok{color:var(--faint);font-weight:500}
 .st.miss,.v.miss{color:var(--muted);font-weight:500}
 .st.miss::before{content:'';width:8px;height:8px;border-radius:50%;border:1.5px solid var(--faint);box-sizing:border-box}
-.kgo{border:0;background:none;padding:0;text-align:left;font:inherit;font-size:34px;font-weight:680;letter-spacing:-.03em;line-height:1.1;color:inherit;border-radius:8px;transition:color .12s}
+.kgo{border:0;background:none;padding:0;text-align:left;font:inherit;font-size:30px;font-weight:680;letter-spacing:-.03em;line-height:1.1;color:inherit;border-radius:8px;transition:color .12s}
 .kgo:hover{color:var(--brand)}
 .kgo:hover small{color:inherit;opacity:.7}
 .v.none{color:var(--faint);font-weight:500}
@@ -289,7 +326,7 @@ body.printing #printRep .rg th,body.printing #printRep .rg td{border:0;padding:1
 body.printing #printRep .rg tbody th{text-align:left;font-weight:600;padding-right:10px}
 body.printing #printRep .rg thead th{font-weight:600;color:#555;font-size:10px}
 body.printing #printRep i.hm{height:15px;min-width:60px;font-size:9px;border-radius:3px}
-body.printing #printRep .tourbar{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.hist.tourbar{background:var(--card);color:var(--text);border:1px solid var(--line)}
 .tourbar>span:last-child{display:flex;align-items:center;gap:8px}
 .tourbar .close{border:0;background:none;color:var(--muted);font-size:15px;padding:6px;cursor:pointer}
 .driver-popover.pos-tour{border-radius:14px;padding:18px 18px 14px;max-width:340px;font-family:inherit;box-shadow:0 12px 40px rgba(0,0,0,.25)}
@@ -298,7 +335,7 @@ body.printing #printRep .tourbar{background:var(--card);color:var(--text);border
 .driver-popover.pos-tour .driver-popover-progress-text{font-size:12px}
 .driver-popover.pos-tour .driver-popover-footer button{border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:600;text-shadow:none;border:1px solid var(--line);background:#fff}
 .driver-popover.pos-tour .driver-popover-footer .driver-popover-next-btn{background:var(--brand);color:#fff;border-color:var(--brand)}
-.hlegend{margin-top:6px;font-size:10px}
+body.printing #printRep .hlegend{margin-top:6px;font-size:10px}
 body.printing #printRep .hlegend i.hm{min-width:12px;width:12px;height:12px}
 body.printing #printRep .rw{break-inside:avoid;margin:0 0 6px}
 body.printing #printRep .rw ul{margin:2px 0 0;padding:0;list-style:none}
@@ -396,14 +433,17 @@ body:has(.drawer.on){overflow:hidden}
 .picks span{flex:1}
 .list .li:last-child{border-bottom:0}
 .list .li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:980px){.kpis,.trends{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:980px){.kpis,.trends{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(3){box-shadow:inset 0 1px 0 var(--line)}.kpi:nth-child(4){box-shadow:inset 1px 0 0 var(--line),inset 0 1px 0 var(--line)}
+  .tgrid{grid-template-columns:1fr}.side{position:static}.arow{grid-template-columns:150px minmax(0,1fr) 14px}}
 @media (max-width:700px){
   .top-in{padding:10px 14px;gap:8px 10px}.logo{font-size:15px}.logo small{display:none}.datenav{order:3;width:100%;justify-content:space-between}.datenav input{flex:1;text-align:center}
   .controls,.ctl{width:100%}.ctl{flex-wrap:wrap}
   .wrap{padding:16px 14px 80px}
   .tabs{margin:0 -14px 14px;padding:0 14px}.tabs button{flex:1;justify-content:center;padding:11px 6px}
   h1{font-size:24px}
-  .kpi{min-height:0;padding:14px}.kpi .k-val{font-size:28px}.kgo{font-size:28px}
+  .kpi{padding:12px 14px}.kpi .k-val{font-size:26px}.kgo{font-size:26px}.ring{width:32px;height:32px}.kpi .k-main{gap:9px}
+  .arow{grid-template-columns:1fr 14px;padding:13px 14px}.arow .who{flex-direction:row;justify-content:space-between;width:100%;grid-column:1}.arow .what{grid-column:1}.arow .chev{grid-row:1/3;grid-column:2}
+  .controls{padding:6px}.ctl{padding:0 4px}.cdiv{width:auto;height:1px;flex-basis:100%;margin:2px 0}
   .stats{grid-template-columns:repeat(2,1fr)}
   .search{width:100%}
   thead{display:none}
@@ -423,7 +463,7 @@ body:has(.drawer.on){overflow:hidden}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.5"};</script>
+<script>const BOOT = {"version":"0.7.6"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -570,7 +610,8 @@ function render(){
     + tabs(d)
     + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
     + kpis(d)
-    + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
+    + '<div class="tgrid"><section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section>'
+    + '<aside class="sec side" id="sideSec">' + sidePanel(d) + '</aside></div></div>'
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
@@ -642,7 +683,7 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</div>';
+    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</div>';
   }
   return '<div class="ctl"><span class="lab">Day</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
@@ -654,35 +695,38 @@ function kpis(d){
   const s = d.summary, rest = d.day.type === 'rest';
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const wMiss = s.wellbeingRequired - s.wellbeingDone, rMiss = s.rpeRequired - s.rpeDone;
-  const k1 = rest ? card('Wellbeing', '<span class="muted" style="font-size:22px">Rest day</span>', 'Not required', 'Wellbeing check-ins completed today.')
+  const k1 = rest ? card('Wellbeing', '<span class="muted k-word">Rest day</span>', 'Not required', 'Wellbeing check-ins completed today.')
     : card('Wellbeing', s.wellbeingDone + '<small> / ' + s.wellbeingRequired + '</small>',
-      '<div class="meter" style="flex:1 0 100%"><i style="width:' + pct(s.wellbeingDone, s.wellbeingRequired) + '%"></i></div>'
-      + (wMiss ? '<button class="link" data-goto="missingW">' + wMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
-      'Morning wellbeing questionnaires completed, out of active players.', 'doneW');
+      (wMiss ? '<button class="link" data-goto="missingW">' + wMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
+      'Morning wellbeing questionnaires completed, out of active players.', 'doneW', pct(s.wellbeingDone, s.wellbeingRequired));
   let k2;
-  if (rest) k2 = card('RPE', '<span class="muted" style="font-size:22px">Rest day</span>', 'Not required', 'Post-training RPE received.');
-  else if (!d.rpeExpected) k2 = card('RPE', '<span class="muted" style="font-size:22px">Not released</span>',
-    d.isToday ? '<button class="btn sm" data-rpe="open">Release RPE</button>' : 'Not collected this day', 'Players only see the RPE question after you release it.');
+  if (rest) k2 = card('RPE', '<span class="muted k-word">Rest day</span>', 'Not required', 'Post-training RPE received.');
+  else if (!d.rpeExpected) k2 = card('RPE', '<span class="muted k-word">Not released</span>',
+    d.isToday ? (d.day.next && d.day.next.action === 'open' ? 'Opens at <b class="num">' + esc(d.day.next.at) + '</b>' : 'Release it after training') : 'Not collected this day', 'Players only see the RPE question after you release it.');
   else k2 = card('RPE', s.rpeDone + '<small> / ' + s.rpeRequired + '</small>',
-    '<div class="meter" style="flex:1 0 100%"><i style="width:' + pct(s.rpeDone, s.rpeRequired) + '%"></i></div>'
-    + (rMiss ? '<button class="link" data-goto="missingR">' + rMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
-    'Post-training RPE scores received, out of active players.', 'doneR');
+    (rMiss ? '<button class="link" data-goto="missingR">' + rMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
+    'Post-training RPE scores received, out of active players.', 'doneR', pct(s.rpeDone, s.rpeRequired));
   let delta = '';
   if (s.avgRpe != null && s.avgRpe7 != null) {
     const df = Math.round((s.avgRpe - s.avgRpe7) * 10) / 10;
     delta = (df > 0 ? '\u25b2 ' + df + ' above' : df < 0 ? '\u25bc ' + Math.abs(df) + ' below' : 'Same as') + ' 7-day average (' + s.avgRpe7 + ')';
   } else if (s.avgRpe7 != null) delta = '7-day average ' + s.avgRpe7;
-  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted" style="font-size:22px">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
+  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted k-word">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
     'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.', s.avgRpe != null || s.avgRpe7 != null ? 'trends' : '');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
     s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
     'Players whose answers today stand out. See the list below.', s.attention ? 'attention' : '');
-  return '<div class="kpis">' + k1 + k2 + k3 + k4 + '</div>';
+  return '<div class="card kpis">' + k1 + k2 + k3 + k4 + '</div>';
 }
-function card(label, val, sub, help, go){
-  return '<div class="card kpi"><div class="k-lab">' + label + tip(help) + '</div>'
-    + (go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>')
+function card(label, val, sub, help, go, pct){
+  const v = go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>';
+  return '<div class="kpi"><div class="k-lab">' + label + tip(help) + '</div>'
+    + '<div class="k-main">' + (pct != null ? ring(pct) : '') + v + '</div>'
     + '<div class="k-sub">' + sub + '</div></div>';
+}
+function ring(p){
+  const c = 2 * Math.PI * 15, on = Math.max(0, Math.min(100, p));
+  return '<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle cx="18" cy="18" r="15" class="on' + (on >= 100 ? ' full' : '') + '" stroke-dasharray="' + (c * on / 100).toFixed(1) + ' ' + c.toFixed(1) + '"/></svg>';
 }
 
 /* Z-scores: how today compares with the player's own last 28 days. Lower = worse (RPE: higher = harder). */
@@ -717,16 +761,34 @@ function attention(d){
       : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + ' checked in.';
     return '<div class="card empty">' + ICON.check24 + '<span>' + esc(msg) + '</span></div>';
   }
-  return '<div class="att">' + list.map(r => {
+  return '<div class="card att">' + list.map(r => {
     const top = r.flags[0];
-    return '<button type="button" class="card" data-player="' + esc(r.id) + '">'
+    return '<button type="button" class="arow" data-player="' + esc(r.id) + '">'
       + '<div class="who"><span>' + esc(r.name) + '</span>' + sevTag(top.sev, r.flags.some(f => f.code === 'unable') ? 'unable' : top.code) + '</div>'
       // Facts only, no advice: the staff decide what to do.
-      + '<div class="act"><b>' + esc(top.label) + '.</b> ' + esc(top.detail) + '</div>'
+      + '<div class="what"><div class="act"><b>' + esc(top.label) + '.</b> ' + esc(top.detail) + '</div>'
       + (r.flags.length > 1 ? '<div class="why">Also: ' + esc(r.flags.slice(1).map(f => f.label).join(' \u00b7 ')) + '</div>' : '')
-      + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '')
-      + '</button>';
+      + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '') + '</div>'
+      + '<span class="chev" aria-hidden="true">\u203a</span></button>';
   }).join('') + '</div>';
+}
+
+/* Right-hand column on Today: the latest check-ins as they arrive, and who is still to come. */
+function sidePanel(d){
+  if (d.day.type === 'rest') return '';
+  const dot = r => { const s = !r.flags.length ? 'ok' : r.flags.some(f => f.code === 'unable') ? 'stop' : r.flags[0].sev === 3 ? 'act' : r.attention ? 'rev' : 'ok'; return '<i class="hm ' + s + '">' + (s === 'stop' ? '\u2715' : s === 'act' ? '!' : '') + '</i>'; };
+  const hm = t => t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const done = d.rows.filter(r => r.w).sort((a, b) => (b.w.time || 0) - (a.w.time || 0));
+  const miss = d.rows.filter(r => r.missingW).sort((a, b) => a.name.localeCompare(b.name));
+  const open = wellnessOpen(d);
+  const latest = done.length ? done.slice(0, 8).map(r => '<button type="button" class="srow" data-player="' + esc(r.id) + '">' + dot(r) + '<span class="nm">' + esc(r.name) + '</span><span class="tm num">' + hm(r.w.time) + '</span></button>').join('')
+    + (done.length > 8 ? '<button type="button" class="link small" data-goto="doneW">All ' + done.length + ' check-ins \u2192</button>' : '')
+    : '<p class="muted small" style="margin:2px 0 0">Check-ins appear here as they arrive.</p>';
+  const missing = miss.length ? '<div class="side-h"><h3>' + (open ? 'Still to check in' : 'Didn\u2019t check in') + '</h3><span class="ct num">' + miss.length + '</span></div>'
+    + '<div class="names">' + miss.slice(0, 40).map(r => '<button type="button" data-player="' + esc(r.id) + '">' + esc(r.name) + '</button>').join('') + (miss.length > 40 ? '<span class="muted small">+' + (miss.length - 40) + ' more</span>' : '') + '</div>'
+    + '<button type="button" class="link small" data-goto="missingW">Show in squad \u2192</button>'
+    : '<div class="side-h"><h3>Everyone\u2019s in</h3></div>';
+  return '<div class="card sidecard"><div class="side-h"><h3>Latest check-ins</h3></div>' + latest + '<hr>' + missing + '</div>';
 }
 
 function filters(d){
@@ -1435,6 +1497,7 @@ function bindDash(){
   };
   $('tbl').onkeydown = e => { const tr = e.target.closest('tr[data-player]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openProfile(tr.dataset.player); } };
   $('attSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c && !e.target.closest('.tip')) openProfile(c.dataset.player); };
+  if ($('sideSec')) $('sideSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c) openProfile(c.dataset.player); };
 }
 
 // Refresh today's view every 60s while visible (new check-ins appear without reloading).
