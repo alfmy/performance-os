@@ -41,7 +41,7 @@ function normEmail_(e) {
 function checkPw_(pw) {
   if (typeof pw !== 'string' || pw.length < MIN_PW || pw.length > 200) throw Error('Password must be at least ' + MIN_PW + ' characters.');
 }
-function publicUser_(u) { return { email: u.email, name: u.name, role: u.role }; }
+function publicUser_(u) { return { email: u.email, name: u.name, role: u.role, pending: !u.hash }; }
 
 /* ---------- Sessions ---------- */
 
@@ -166,16 +166,20 @@ function listStaff(session) {
 
 function addStaff(session, email, name, password) {
   const me = requireStaff_(session, true);
-  email = normEmail_(email); checkPw_(password);
+  email = normEmail_(email);
+  const invite = !password;
+  if (!invite) checkPw_(password);
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const l = staffList_();
     if (l.some(x => x.email === email)) throw Error('That email already has access.');
-    const salt = randomToken_();
-    l.push({ email: email, name: String(name || '').trim().slice(0, 80) || email, role: 'staff', salt: salt, hash: hashPw_(password, salt), created: Date.now() });
+    const salt = randomToken_(), u = { email: email, name: String(name || '').trim().slice(0, 80) || email, role: 'staff', salt: salt, created: Date.now() };
+    if (!invite) u.hash = hashPw_(password, salt);
+    l.push(u);
     saveStaff_(l);
   } finally { lock.releaseLock(); }
   audit_(me.email, 'Staff added', email);
+  if (invite) sendPwLink_(staffList_().find(x => x.email === email), 'invite', me.name);
   return listStaff(session);
 }
 
@@ -211,4 +215,93 @@ function signOutEveryone(session) {
   Object.keys(all).forEach(k => { if (k.indexOf('sess:') === 0) p.deleteProperty(k); });
   audit_(me.email, 'Signed out all sessions', '');
   return true;
+}
+
+/* ---------- Email: staff invites and password resets ---------- */
+// One-time links: staff.html#set=<token>. Only a hash of the token is stored; it works once and expires.
+const INVITE_HOURS = 72, RESET_HOURS = 1;
+
+function staffPageUrl_() {
+  const app = typeof appUrl_ === 'function' ? appUrl_() : '';
+  return app ? app.replace(/[^/]*$/, '') + 'staff.html' : ScriptApp.getService().getUrl();
+}
+function sendPwLink_(u, kind, by) {
+  const token = randomToken_(), hrs = kind === 'invite' ? INVITE_HOURS : RESET_HOURS, P = props_();
+  Object.keys(P.getProperties()).forEach(k => { // one live link per person; drop expired ones
+    if (k.indexOf('pwset:') !== 0) return;
+    try { const v = JSON.parse(P.getProperty(k)); if (v.e === u.email || v.x < Date.now()) P.deleteProperty(k); } catch (e) { P.deleteProperty(k); }
+  });
+  P.setProperty('pwset:' + sha_(token), JSON.stringify({ e: u.email, x: Date.now() + hrs * 3600e3, k: kind }));
+  const url = staffPageUrl_() + '#set=' + token, club = 'Go Ahead Eagles';
+  const first = String(u.name || '').split(' ')[0] || 'there';
+  const subject = kind === 'invite' ? 'Your access to ' + club + ' Performance' : 'Reset your ' + club + ' Performance password';
+  const line = kind === 'invite'
+    ? (by ? by + ' has' : 'You have been') + ' given you access to the ' + club + ' wellness and RPE dashboard. Choose your password to get started.'
+    : 'Someone (hopefully you) asked to reset your password. If it wasn\u2019t you, ignore this email: nothing changes.';
+  const note = kind === 'invite' ? 'This link works once and expires in 3 days.' : 'This link works once and expires in 1 hour.';
+  const btn = kind === 'invite' ? 'Choose my password' : 'Reset my password';
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  MailApp.sendEmail({
+    to: u.email, subject: subject, name: club + ' Performance',
+    body: 'Hi ' + first + ',\n\n' + line + '\n\n' + url + '\n\n' + note,
+    htmlBody: '<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;color:#222;max-width:480px">'
+      + '<p>Hi ' + esc(first) + ',</p><p>' + esc(line) + '</p>'
+      + '<p style="margin:24px 0"><a href="' + esc(url) + '" style="background:#B8061A;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:600;display:inline-block">' + btn + '</a></p>'
+      + '<p style="color:#777;font-size:13px">' + note + '<br>Or copy this address: ' + esc(url) + '</p></div>'
+  });
+  audit_(by || u.email, kind === 'invite' ? 'Invite emailed' : 'Password reset emailed', u.email);
+}
+
+/** Owner: send a pending staff member a fresh invite. */
+function resendInvite(session, email) {
+  const me = requireStaff_(session, true);
+  const u = staffList_().find(x => x.email === normEmail_(email));
+  if (!u) throw Error('Staff member not found.');
+  if (u.hash) throw Error(u.name + ' has already set a password. They can use \u201cForgot password\u201d.');
+  sendPwLink_(u, 'invite', me.name);
+  return listStaff(session);
+}
+
+/** Public: email a reset link. Always answers the same, so it can't be used to find out who has access. */
+function requestPasswordReset(email) {
+  let e; try { e = normEmail_(email); } catch (err) { return true; }
+  const c = CacheService.getScriptCache(), k = 'pwreq:' + sha_(e);
+  if (c.get(k)) return true;              // one email per address per 10 minutes
+  c.put(k, '1', 600);
+  const u = staffList_().find(x => x.email === e);
+  if (u) { try { sendPwLink_(u, u.hash ? 'reset' : 'invite', ''); } catch (err) { console.error(err); } }
+  else audit_(e, 'Password reset asked (no account)', '');
+  return true;
+}
+
+/** Public: check a one-time link before showing the form. */
+function checkPwLink(token) {
+  const v = pwLink_(token);
+  const u = v && staffList_().find(x => x.email === v.e);
+  if (!u) throw Error('This link has expired or was already used. Ask for a new one.');
+  return { name: u.name, email: u.email, kind: v.k };
+}
+function pwLink_(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
+  try { const v = JSON.parse(props_().getProperty('pwset:' + sha_(token)) || 'null'); return v && v.x > Date.now() ? v : null; } catch (e) { return null; }
+}
+
+/** Public: set a password with a one-time link, then sign in. Other devices of that person are signed out. */
+function staffSetPassword(token, password) {
+  checkPw_(password);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let u;
+  try {
+    const v = pwLink_(token);
+    const l = staffList_(); u = v && l.find(x => x.email === v.e);
+    if (!u) throw Error('This link has expired or was already used. Ask for a new one.');
+    u.salt = randomToken_(); u.hash = hashPw_(password, u.salt);
+    saveStaff_(l);
+    const P = props_(), all = P.getProperties();
+    P.deleteProperty('pwset:' + sha_(token));
+    Object.keys(all).forEach(k => { if (k.indexOf('sess:') === 0) { try { if (JSON.parse(all[k]).e === u.email) P.deleteProperty(k); } catch (e) {} } });
+  } finally { lock.releaseLock(); }
+  CacheService.getScriptCache().remove(failKey_(u.email));
+  audit_(u.email, 'Password set by email link', '');
+  return { session: createSession_(u.email), user: publicUser_(u) };
 }
