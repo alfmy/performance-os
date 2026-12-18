@@ -330,7 +330,7 @@ body:has(.drawer.on){overflow:hidden}
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.2"};</script>
+<script>const BOOT = {"version":"0.7.3"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -400,7 +400,7 @@ function renderLogin(setup, err){
     + '<button class="btn" id="lb">' + (setup ? 'Create account' : 'Sign in') + '</button>'
     + '<p class="formerr" id="lerr" role="alert">' + esc(err || '') + '</p>'
     + (setup ? '' : '<button type="button" class="link small" id="forgot" style="margin-top:6px">Forgot password?</button>') + '</form>';
-  if ($('forgot')) $('forgot').onclick = () => renderForgot($('em').value);
+  if ($('forgot')) $('forgot').onclick = renderForgot;
   $('lf').onsubmit = ev => {
     ev.preventDefault();
     $('lb').disabled = true; $('lb').innerHTML = '<span class="spinner" style="border-color:rgba(255,255,255,.3);border-top-color:#fff"></span>';
@@ -410,20 +410,12 @@ function renderLogin(setup, err){
   };
 }
 
-function renderForgot(email){
-  app.innerHTML = '<form class="login card" id="ff"><i class="mark" style="height:84px;margin-bottom:16px"></i><h1>Reset password</h1>'
-    + '<p class="muted">Enter the email you sign in with. We\u2019ll send a link to choose a new password.</p>'
-    + '<label class="lbl" for="fem">Email</label><input class="field" id="fem" type="email" required autocomplete="username" value="' + esc(email || '') + '">'
-    + '<button class="btn" id="fb">Send reset link</button><p class="formerr" id="ferr" role="alert"></p>'
-    + '<button type="button" class="link small" id="back" style="margin-top:6px">Back to sign in</button></form>';
+function renderForgot(){
+  app.innerHTML = '<div class="login card"><i class="mark" style="height:84px;margin-bottom:16px"></i><h1>Forgot your password?</h1>'
+    + '<p class="muted">Ask the person who manages staff access (the account owner). They can send you a link to choose a new one from <b>Settings \u2192 Staff access</b>.</p>'
+    + '<p class="muted small">Account owner? In the Apps Script editor, run <b>ownerResetLink</b> and open the link it shows.</p>'
+    + '<button class="btn secondary" id="back">Back to sign in</button></div>';
   $('back').onclick = () => renderLogin(false);
-  $('ff').onsubmit = ev => {
-    ev.preventDefault(); $('fb').disabled = true; $('fb').textContent = 'Sending\u2026';
-    api('requestPasswordReset', $('fem').value).then(() => {
-      $('ff').innerHTML = '<i class="mark" style="height:84px;margin-bottom:16px"></i><h1>Check your email</h1><p class="muted">If ' + esc($('fem') ? $('fem').value : 'that address') + ' has access, a reset link is on its way. It works once, for 1 hour. Not there after a few minutes? Check spam.</p><button type="button" class="btn secondary" id="back2">Back to sign in</button>';
-      $('back2').onclick = () => renderLogin(false);
-    }).catch(e => { $('ferr').textContent = e.message; $('fb').disabled = false; $('fb').textContent = 'Send reset link'; });
-  };
 }
 
 function renderSetPw(token){
@@ -444,8 +436,8 @@ function renderSetPw(token){
         .catch(e => { $('serr').textContent = e.message; $('sb').disabled = false; $('sb').textContent = 'Save and sign in'; });
     };
   }).catch(e => {
-    app.innerHTML = '<div class="login card"><i class="mark" style="height:84px;margin-bottom:16px"></i><h1>Link expired</h1><p class="muted">' + esc(e.message) + '</p><button class="btn" id="again">Send me a new link</button><button type="button" class="link small" id="back" style="margin-top:8px">Back to sign in</button></div>';
-    $('again').onclick = () => renderForgot('');
+    app.innerHTML = '<div class="login card"><i class="mark" style="height:84px;margin-bottom:16px"></i><h1>Link expired</h1><p class="muted">' + esc(e.message) + '</p><button class="btn" id="again">How to get a new link</button><button type="button" class="link small" id="back" style="margin-top:8px">Back to sign in</button></div>';
+    $('again').onclick = renderForgot;
     $('back').onclick = () => renderLogin(false);
   });
 }
@@ -901,18 +893,19 @@ function renderProfile(){
 function shareText(p){ return 'Hi ' + p.name.split(' ')[0] + ', this is your personal check-in link for ' + ((window.BRAND && BRAND.club) || 'the club') + '. Open it on your phone and add it to your Home Screen. Please keep it to yourself.'; }
 function closeShare(){ const m = $('shareMenu'); if (m) m.remove(); document.removeEventListener('pointerdown', shareAway, true); }
 function shareAway(e){ const m = $('shareMenu'); if (m && !m.contains(e.target)) closeShare(); }
-function shareLink(p, btn, menuOnly){
+function shareLink(p, btn, menuOnly, msg){
   closeShare();
-  const text = shareText(p), all = text + '\n' + p.url;
+  msg = msg || { title: 'Your check-in link', text: shareText(p) };
+  const text = msg.text, all = text + '\n' + p.url;
   if (!menuOnly && navigator.share && matchMedia('(pointer:coarse)').matches) {
-    navigator.share({ title: 'Your check-in link', text: text, url: p.url }).catch(e => { if (e && e.name !== 'AbortError') shareLink(p, btn, true); });
+    navigator.share({ title: msg.title, text: text, url: p.url }).catch(e => { if (e && e.name !== 'AbortError') shareLink(p, btn, true, msg); });
     return;
   }
   const m = document.createElement('div'); m.id = 'shareMenu'; m.className = 'sharemenu'; m.setAttribute('role', 'menu');
   const enc = encodeURIComponent;
-  m.innerHTML = '<div class="tiny muted" style="padding:4px 10px 6px">Send ' + esc(p.name) + '\u2019s link</div>'
+  m.innerHTML = '<div class="tiny muted" style="padding:4px 10px 6px">' + esc(msg.label || 'Send ' + p.name + '\u2019s link') + '</div>'
     + '<a role="menuitem" target="_blank" rel="noopener" href="https://wa.me/?text=' + enc(all) + '">WhatsApp</a>'
-    + '<a role="menuitem" href="mailto:?subject=' + enc('Your check-in link') + '&body=' + enc(all) + '">Email</a>'
+    + '<a role="menuitem" href="mailto:' + (msg.to ? enc(msg.to) : '') + '?subject=' + enc(msg.title) + '&body=' + enc(all) + '">Email</a>'
     + '<a role="menuitem" href="sms:?&body=' + enc(all) + '">Text message</a>'
     + (navigator.share ? '<button type="button" role="menuitem" data-more>More\u2026</button>' : '')
     + '<button type="button" role="menuitem" data-cp>Copy link</button>';
@@ -921,9 +914,16 @@ function shareLink(p, btn, menuOnly){
   m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
   m.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
   m.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setTimeout(closeShare, 50)));
-  m.querySelector('[data-cp]').onclick = () => { copy(p.url, 'Link copied for ' + p.name); closeShare(); };
-  if (m.querySelector('[data-more]')) m.querySelector('[data-more]').onclick = () => { closeShare(); navigator.share({ title: 'Your check-in link', text: text, url: p.url }).catch(() => {}); };
+  m.querySelector('[data-cp]').onclick = () => { copy(msg.copyAll ? all : p.url, 'Link copied for ' + p.name); closeShare(); };
+  if (m.querySelector('[data-more]')) m.querySelector('[data-more]').onclick = () => { closeShare(); navigator.share({ title: msg.title, text: text, url: p.url }).catch(() => {}); };
   setTimeout(() => document.addEventListener('pointerdown', shareAway, true), 0);
+}
+function shareStaffLink(k, btn){
+  const first = k.name.split(' ')[0], days = k.hours >= 48 ? Math.round(k.hours / 24) + ' days' : k.hours + ' hours';
+  const text = k.kind === 'invite'
+    ? 'Hi ' + first + ', you now have access to the ' + BRAND.club + ' ' + BRAND.app + ' dashboard. Choose your password with this link (it works once, for ' + days + '):'
+    : 'Hi ' + first + ', here is a link to choose a new password for the ' + BRAND.club + ' ' + BRAND.app + ' dashboard (it works once, for ' + days + '):';
+  shareLink({ name: k.name, url: k.url }, btn, true, { title: k.kind === 'invite' ? 'Your dashboard access' : 'Reset your password', text: text, to: k.email, label: (k.kind === 'invite' ? 'Send ' : 'Send a reset link to ') + k.name, copyAll: true });
 }
 function copy(text, msg){
   const done = () => toast(msg);
@@ -1052,7 +1052,7 @@ function openSettings(){
     + (owner ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Staff access</h3><div class="list" id="staff"><span class="spinner"></span></div>'
       + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sName" placeholder="Name" autocomplete="off"><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off"></div>'
       + '<details style="margin-top:8px"><summary class="link small" style="cursor:pointer">Or set a temporary password yourself</summary><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" style="margin-top:8px" autocomplete="off"></details>'
-      + '<button class="btn sm" id="sGo" style="margin-top:10px">Send invite</button><p class="muted small" style="margin-top:6px">They get an email to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
+      + '<button class="btn sm" id="sGo" style="margin-top:10px">Add and share invite</button><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
     + (owner ? '<form class="card" style="padding:16px" id="appUrlForm" data-savewith="form" data-savename="Player app address"><h3>Player app address ' + tip('Where player links point. Leave empty to use this Google page. Copy links again after changing it.') + '</h3><input class="field" id="appUrl" type="url" placeholder="https://\u2026github.io/\u2026/" style="margin-top:10px" value="' + esc(S.appUrl || '') + '"><button class="btn sm" style="margin-top:10px">Save address</button><p class="formerr" id="auErr"></p></form>' : '')
     + (owner ? '<div class="card" style="padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>Sign out all devices</h3><p class="muted small">Use if a device is lost.</p></div><button class="btn danger sm" id="outAll">Sign out all</button></div>' : '')
@@ -1136,11 +1136,14 @@ function openSettings(){
   }
   $('pwForm').onsubmit = ev => { ev.preventDefault(); api('changePassword', S.session, $('pw0').value, $('pw1').value).then(() => { toast('Password updated'); $('pwForm').reset(); $('pwErr').textContent = ''; }).catch(e => $('pwErr').textContent = e.message); };
   if (owner) {
-    const showStaff = l => { $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : (u.pending ? '<span class="chip warn">Invite sent</span><button class="btn ghost sm" data-resend="' + esc(u.email) + '">Resend</button>' : '') + '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>') + '</div>').join('');
-      $('staff').querySelectorAll('[data-resend]').forEach(b => b.onclick = () => { b.disabled = true; api('resendInvite', S.session, b.dataset.resend).then(l => { showStaff(l); toast('Invite sent again to ' + b.dataset.resend); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
+    const showStaff = l => { $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : (u.pending ? '<span class="chip warn">Not set up yet</span><button class="btn ghost sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>') + '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>') + '</div>').join('');
+      $('staff').querySelectorAll('[data-slink]').forEach(b => b.onclick = () => {
+        if (b.textContent === 'Reset password' && !confirm('Make a reset link for ' + b.dataset.slink + '? Their current password keeps working until they use it.')) return;
+        b.disabled = true; api('staffLink', S.session, b.dataset.slink).then(k => { b.disabled = false; shareStaffLink(k, b); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
       $('staff').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirm('Remove access for ' + b.dataset.rm + '?')) api('removeStaff', S.session, b.dataset.rm).then(l => { showStaff(l); toast('Access removed'); }); }); };
     api('listStaff', S.session).then(showStaff);
-    $('addStaff').onsubmit = ev => { ev.preventDefault(); const pw = $('sPw').value, em = $('sEmail').value; $('sGo').disabled = true; api('addStaff', S.session, em, $('sName').value, pw).then(l => { showStaff(l); $('addStaff').reset(); $('sErr').textContent = ''; toast(pw ? 'Staff member added \u2014 send them their password' : 'Invite emailed to ' + em.trim()); }).catch(e => $('sErr').textContent = e.message).finally(() => $('sGo').disabled = false); };
+    $('addStaff').onsubmit = ev => { ev.preventDefault(); const pw = $('sPw').value, em = $('sEmail').value; $('sGo').disabled = true; api('addStaff', S.session, em, $('sName').value, pw).then(l => { showStaff(l); $('addStaff').reset(); $('sErr').textContent = ''; if (pw) return toast('Staff member added \u2014 send them their password');
+      const nu = l.find(u => u.link), nb = nu && $('staff').querySelector('[data-slink="' + nu.email + '"]'); toast('Added \u2014 now send ' + (nu ? nu.name.split(' ')[0] : 'them') + ' the invite'); if (nu && nb) shareStaffLink(nu.link, nb); }).catch(e => $('sErr').textContent = e.message).finally(() => $('sGo').disabled = false); };
     $('appUrlForm').onsubmit = ev => { ev.preventDefault(); api('setAppUrl', S.session, $('appUrl').value).then(u => { S.appUrl = u; $('appUrl').value = u; $('auErr').textContent = ''; toast(u ? 'Player links now use the app address' : 'Player links use the Google address'); }).catch(e => $('auErr').textContent = e.message); };
     api('getSystemInfo', S.session).then(i => { if (i.appUrl !== undefined && !$('appUrl').value) $('appUrl').value = S.appUrl = i.appUrl; });
     $('outAll').onclick = () => { if (confirm('Sign out every device, including this one?')) api('signOutEveryone', S.session).then(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
