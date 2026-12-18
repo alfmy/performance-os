@@ -79,7 +79,7 @@ function renderLogin(setup, err){
 
 function renderForgot(){
   app.innerHTML = '<div class="login card"><i class="mark" style="height:84px;margin-bottom:16px"></i><h1>Forgot your password?</h1>'
-    + '<p class="muted">Ask the person who manages staff access (the account owner). They can send you a link to choose a new one from <b>Settings \u2192 Staff access</b>.</p>'
+    + '<p class="muted">Ask the account owner or an admin. They can send you a link to choose a new one from <b>Settings \u2192 Staff access</b>.</p>'
     + '<p class="muted small">Account owner? In the Apps Script editor, run <b>ownerResetLink</b> and open the link it shows.</p>'
     + '<button class="btn secondary" id="back">Back to sign in</button></div>';
   $('back').onclick = () => renderLogin(false);
@@ -136,6 +136,7 @@ function render(){
     + '<button class="btn secondary sm" id="settingsBtn">Settings</button>'
     + '</div></header>'
     + '<div class="wrap">'
+    + (tourSeen() || !window.driver ? '' : '<div class="hist tourbar" id="tourBar"><span>New here? A one-minute tour shows where everything is.</span><span><button class="btn sm" id="tourGo">Take the tour</button><button type="button" class="close" id="tourNo" aria-label="No thanks">\u2715</button></span></div>')
     + (d.isToday ? '' : '<div class="hist"><span>Viewing ' + esc(fmtDay(d.date)) + '. Day controls only change today.</span><button class="btn sm" id="today2">Back to today</button></div>')
     + '<div class="head"><div><h1>' + esc(dayLabel) + ' <span>' + esc(fmtDay(d.date, {day:'numeric', month:'long'})) + '</span></h1>'
     + '<p class="muted" style="margin-top:4px">' + summaryLine(d) + '</p></div>'
@@ -147,12 +148,13 @@ function render(){
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
-    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section></div>'
+    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance ' + tip('Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
+    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   document.body.dataset.view = S.tab;
   bindDash();
-  renderTable(); renderTrends();
+  renderTable(); renderTrends(); renderGrid();
   const hd = app.querySelector('.top'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight + 'px');
 }
 
@@ -177,7 +179,7 @@ function fitTable(){
 window.addEventListener('resize', () => { clearTimeout(fitTable._h); fitTable._h = setTimeout(fitTable, 120); });
 function setTab(k, opts){
   if (!TABS.some(t => t[0] === k)) return;
-  S.tab = k; document.body.dataset.view = k; try { localStorage.setItem('pos_tab', k); } catch(e){}
+  S.tab = k; document.body.dataset.view = k; requestAnimationFrame(mountCharts); try { localStorage.setItem('pos_tab', k); } catch(e){}
   TABS.forEach(([t]) => { const b = $('t-' + t), p = $('p-' + t); if (b) b.setAttribute('aria-selected', String(t === k)); if (p) p.hidden = t !== k; });
   if (k === 'squad') requestAnimationFrame(fitTable);
   if (!(opts && opts.keepScroll)) { const nav = app.querySelector('.tabs'); if (nav && window.scrollY > nav.offsetTop) window.scrollTo({top: Math.max(0, app.querySelector('.head').offsetTop - 8)}); }
@@ -395,42 +397,156 @@ function renderTable(){
 /* ================= Charts ================= */
 
 function lineChart(points, opt){
-  // points: [{x:label, y:number|null, date}]
-  const W = 300, H = 110, pl = 26, pr = 6, pt = 8, pb = 18;
-  const n = points.length, xs = i => pl + (n === 1 ? (W - pl - pr) / 2 : i * (W - pl - pr) / (n - 1));
-  const ys = v => pt + (1 - (v - opt.min) / (opt.max - opt.min)) * (H - pt - pb);
-  let grid = '';
-  opt.ticks.forEach(t => { grid += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ys(t) + '" y2="' + ys(t) + '" stroke="var(--grid)" stroke-width="1"/><text x="' + (pl - 6) + '" y="' + (ys(t) + 3.5) + '" font-size="9.5" text-anchor="end" fill="var(--muted)">' + t + '</text>'; });
-  let path = '', pen = false, dots = '';
-  points.forEach((p, i) => {
-    if (p.y == null) { pen = false; return; }
-    path += (pen ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(p.y).toFixed(1); pen = true;
-    if (n <= 14) dots += '<circle cx="' + xs(i) + '" cy="' + ys(p.y) + '" r="3" fill="var(--data)" stroke="#fff" stroke-width="1.5"/>';
-  });
-  const lab = [0, n - 1].map(i => '<text x="' + xs(i) + '" y="' + (H - 3) + '" font-size="9.5" text-anchor="' + (i ? 'end' : 'start') + '" fill="var(--muted)">' + esc(points[i].x) + '</text>').join('');
+  // points: [{x:label, y:number|null, long, note}]. Returns a placeholder; uPlot draws it once it's on the page.
   const id = 'c' + Math.random().toString(36).slice(2);
-  CH[id] = { points, xs, ys, opt, W };
-  return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" data-chart="' + id + '" role="img" aria-label="' + esc(opt.label) + '">' + grid
-    + '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '" stroke="var(--axis)"/>'
-    + '<path d="' + path + '" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' + dots + lab
-    + '<line class="xh" x1="0" x2="0" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#1d1d1f" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>'
-    + '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="transparent"/></svg>';
+  CH[id] = { points, opt };
+  const ends = points.length ? '<div class="uax"><span>' + esc(points[0].x) + '</span><span>' + esc(points[points.length - 1].x) + '</span></div>' : '';
+  return '<div class="uchart" data-chart="' + id + '" role="img" aria-label="' + esc(opt.label) + '" style="height:' + (opt.h || 110) + 'px"></div>' + ends;
 }
 const CH = {};
-document.addEventListener('pointermove', e => {
-  const svg = e.target.closest && e.target.closest('svg[data-chart]');
-  const ct = $('ctip');
-  document.querySelectorAll('svg[data-chart] .xh').forEach(l => { if (!svg || l.ownerSVGElement !== svg) l.setAttribute('opacity', 0); });
-  if (!svg) { ct.hidden = true; return; }
-  const c = CH[svg.dataset.chart]; if (!c) return;
-  const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * c.W;
-  let best = 0, bd = 1e9; c.points.forEach((p, i) => { const dd = Math.abs(c.xs(i) - x); if (dd < bd) { bd = dd; best = i; } });
-  const p = c.points[best], xh = svg.querySelector('.xh');
-  xh.setAttribute('x1', c.xs(best)); xh.setAttribute('x2', c.xs(best)); xh.setAttribute('opacity', .35);
-  ct.hidden = false;
-  ct.innerHTML = '<b>' + (p.y == null ? '\u2013' : esc(c.opt.fmt ? c.opt.fmt(p.y) : p.y)) + '</b> <span style="opacity:.7">' + esc(c.opt.label) + '</span><br><span style="opacity:.7">' + esc(p.long || p.x) + (p.note ? ' \u00b7 ' + esc(p.note) : '') + '</span>';
-  ct.style.left = Math.min(e.clientX + 12, innerWidth - 200) + 'px'; ct.style.top = (e.clientY - 48) + 'px';
-});
+let chartHover = null;
+// Charts are drawn with uPlot (github.com/leeoniya/uPlot): crisp on any screen, and hovering one day lights up
+// that day on every chart in the same view, so sleep, fatigue and RPE can be read together.
+function mountChart(el){
+  const c = CH[el.dataset.chart]; if (!c || !window.uPlot) return;
+  el.dataset.m = '1';
+  const cs = getComputedStyle(document.documentElement), col = v => cs.getPropertyValue(v).trim() || '#888';
+  const font = '11px system-ui, -apple-system, sans-serif', n = c.points.length, o = c.opt;
+  const xs = c.points.map((p, i) => i), ys = c.points.map(p => p.y == null ? null : p.y);
+  const tipAt = u => {
+    const ct = $('ctip'), i = u.cursor.idx;
+    if (chartHover !== u || i == null) { if (chartHover === u || !chartHover) ct.hidden = true; return; }
+    const p = c.points[i], r = u.over.getBoundingClientRect();
+    ct.hidden = false;
+    ct.innerHTML = '<b>' + (p.y == null ? '\u2013' : esc(o.fmt ? o.fmt(p.y) : p.y)) + '</b> <span style="opacity:.7">' + esc(o.label) + '</span><br><span style="opacity:.7">' + esc(p.long || p.x) + (p.note ? ' \u00b7 ' + esc(p.note) : '') + '</span>';
+    ct.style.left = Math.min(r.left + u.cursor.left + 12, innerWidth - 210) + 'px'; ct.style.top = (r.top + u.cursor.top - 52) + 'px';
+  };
+  const marks = (o.marks || []).map(m => ({ y: m, color: col('--warn') }));
+  const u = new uPlot({
+    width: Math.max(el.clientWidth, 120), height: o.h || 110, legend: { show: false },
+    padding: [8, 8, 4, 0],
+    cursor: { sync: { key: o.sync || 'pos' }, drag: { x: false, y: false }, points: { size: 8, width: 2, stroke: '#fff', fill: col('--data') }, y: false },
+    scales: { x: { time: false, range: [0, Math.max(n - 1, 1)] }, y: { range: [o.min, o.max] } },
+    axes: [
+      { show: false },
+      { stroke: col('--muted'), font: font, size: 26, gap: 4, grid: { stroke: col('--grid'), width: 1 }, ticks: { show: false }, splits: () => o.ticks }
+    ],
+    series: [{}, { stroke: col('--data'), width: 2, spanGaps: !!o.join, points: { show: n <= 14, size: 6, width: 1.5, stroke: '#fff', fill: col('--data') } }],
+    hooks: {
+      setCursor: [tipAt],
+      draw: [u => { // review / act lines on z-score charts
+        if (!marks.length) return; const x = u.ctx; x.save(); x.setLineDash([4, 4]); x.lineWidth = devicePixelRatio;
+        marks.forEach(m => { const y = Math.round(u.valToPos(m.y, 'y', true)); x.strokeStyle = m.color; x.beginPath(); x.moveTo(u.bbox.left, y); x.lineTo(u.bbox.left + u.bbox.width, y); x.stroke(); });
+        x.restore();
+      }]
+    }
+  }, [xs, ys], el);
+  u.over.addEventListener('mouseenter', () => { chartHover = u; });
+  u.over.addEventListener('mouseleave', () => { if (chartHover === u) { chartHover = null; $('ctip').hidden = true; } });
+  // Touch: drag a finger along the chart
+  const touch = e => { const t = e.touches[0], r = u.over.getBoundingClientRect(); chartHover = u; u.setCursor({ left: Math.max(0, Math.min(t.clientX - r.left, r.width)), top: t.clientY - r.top }); };
+  u.over.addEventListener('touchstart', touch, { passive: true }); u.over.addEventListener('touchmove', touch, { passive: true });
+  u.over.addEventListener('touchend', () => setTimeout(() => { if (chartHover === u) { chartHover = null; $('ctip').hidden = true; u.setCursor({ left: -10, top: -10 }); } }, 1500));
+  new ResizeObserver(() => { const w = el.clientWidth; if (w && Math.abs(w - u.width) > 1) u.setSize({ width: w, height: o.h || 110 }); }).observe(el);
+}
+// Mount every chart as soon as it appears on the page (the views build their HTML as strings).
+// A chart in a hidden tab has no width yet: it's drawn when the tab opens.
+function mountCharts(){ document.querySelectorAll('.uchart:not([data-m])').forEach(el => { if (el.isConnected && el.clientWidth) mountChart(el); }); }
+new MutationObserver(mountCharts).observe(document.body, { childList: true, subtree: true });
+addEventListener('resize', mountCharts);
+
+/* Squad heat-map: one row per player, one square per day. The 28-day range shows the last 14 (it has to fit). */
+const HM = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'Answered \u00b7 nothing stands out', miss: 'Training day \u00b7 no answer', rest: 'Rest day' };
+function renderGrid(){
+  const g = S.data.grid, el = $('hmap'); if (!el) return;
+  if (!g || !g.rows.length) { el.innerHTML = '<p class="muted" style="padding:18px;margin:0">No active players yet.</p>'; return; }
+  const n = Math.min(S.range, g.dates.length), k = g.dates.length - n, dates = g.dates.slice(k), types = g.types.slice(k);
+  const W = { stop: 9, act: 4, rev: 1 };
+  const rows = g.rows.map(r => ({ r: r, cells: r.cells.slice(k) })).map(x => Object.assign(x, { w: x.cells.reduce((t, c) => t + (W[c.s] || 0), 0) }))
+    .sort((a, b) => b.w - a.w || a.r.name.localeCompare(b.r.name));
+  const head = '<tr><th class="hn"><span class="muted">' + rows.length + ' players</span></th>' + dates.map((d, i) => {
+    const [y, m, dd] = d.split('-').map(Number), wd = new Date(y, m - 1, dd).toLocaleDateString('en-GB', { weekday: 'narrow' });
+    return '<th class="' + (types[i] === 'rest' ? 'rest' : '') + (d === S.data.date ? ' cur' : '') + '"><span>' + wd + '</span>' + dd + '</th>';
+  }).join('') + '</tr>';
+  const body = rows.map(x => '<tr data-player="' + esc(x.r.id) + '" tabindex="0"><th class="hn">' + esc(x.r.name) + '</th>' + x.cells.map((c, i) => {
+    const t = fmtDay(dates[i], { weekday: 'short', day: 'numeric', month: 'short' }) + ' \u00b7 ' + HM[c.s] + (c.t && c.t.length ? ': ' + c.t.join(', ') : '') + (c.rpe != null ? ' \u00b7 RPE ' + c.rpe : '') + (c.s !== 'miss' && c.s !== 'rest' && !c.w ? ' \u00b7 RPE only' : '');
+    return '<td><i class="hm ' + c.s + (i > n - 4 ? ' tip-right' : '') + '" data-tip="' + esc(t) + '" aria-label="' + esc(t) + '">' + (c.s === 'stop' ? '\u2715' : c.s === 'act' ? '!' : '') + '</i></td>';
+  }).join('') + '</tr>').join('');
+  el.innerHTML = '<div class="hscroll"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>'
+    + '<p class="hinfo" id="hinfo" aria-live="polite">Tap a square to see why.</p>'
+    + '<div class="hlegend">' + ['stop', 'act', 'rev', 'ok', 'miss', 'rest'].map(s => '<span><i class="hm ' + s + '">' + (s === 'stop' ? '\u2715' : s === 'act' ? '!' : '') + '</i>' + HM[s].split(' \u00b7 ')[0].replace('Answered', 'Fine').replace('Training day', 'No answer') + '</span>').join('') + '</div>';
+  el.querySelectorAll('tbody tr').forEach(tr => {
+    tr.querySelector('.hn').onclick = () => openProfile(tr.dataset.player);
+    tr.onkeydown = e => { if (e.key === 'Enter') openProfile(tr.dataset.player); };
+  });
+  // Phones have no hover: a tap writes the reason under the grid
+  el.querySelectorAll('td i.hm').forEach(i => i.onclick = () => {
+    el.querySelectorAll('i.hm.picked').forEach(x => x.classList.remove('picked')); i.classList.add('picked');
+    $('hinfo').innerHTML = '<b>' + esc(i.closest('tr').querySelector('.hn').textContent) + '</b> \u00b7 ' + esc(i.dataset.tip);
+  });
+}
+
+/* ================= Weekly report: CSV for Excel, or a printed page / PDF ================= */
+function exportMenu(btn){
+  const old = document.querySelector('.sharemenu'); if (old) { old.remove(); if (old._for === btn) return; }
+  const m = document.createElement('div'); m.className = 'sharemenu'; m.setAttribute('role', 'menu'); m._for = btn;
+  m.innerHTML = '<button type="button" role="menuitem" data-x="csv">Download for Excel (CSV)</button><button type="button" role="menuitem" data-x="pdf">Print or save as PDF</button>';
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = (r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; m.remove(); weekly(b.dataset.x, btn); };
+  setTimeout(() => document.addEventListener('click', function off(e){ if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
+}
+function weekly(kind, btn){
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing\u2026';
+  api('exportWeek', S.session, S.date).then(x => { (kind === 'csv' ? weekCsv : weekPrint)(x); })
+    .catch(e => toast(e.message, true))
+    .then(() => { btn.disabled = false; btn.textContent = label; });
+}
+const ST_TXT = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'Fine', miss: 'No answer', rest: 'Rest day' };
+function weekCsv(x){
+  // Semicolons and decimal commas: what Excel expects on Dutch computers. Google Sheets reads it too.
+  const num = v => v == null ? '' : String(v).replace('.', ',');
+  const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(,\d+)?$/.test(v)) v = "'" + v; /* no formulas from free text */ return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const head = ['Date', 'Player', 'Status', 'Wellness z', 'Sleep quality (1-5)', 'Sleep hours', 'Fatigue (1-5)', 'Stress', 'Pain', 'Pain where', 'Able to train', 'RPE (1-10)', 'Note', 'Why'];
+  const lines = [head.join(';')].concat(x.rows.map(r => { const w = r.w || {};
+    return [r.date, r.name, ST_TXT[r.status], num(r.z), num(w.sleep), num(w.hours), num(w.fatigue), w.stress || '', w.pain || '', [w.loc1, w.loc2].filter(Boolean).join(' & '), w.ready || '', num(r.rpe), w.notes || '', r.flags.join(', ')].map(cell).join(';'); }));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = (BRAND.short || 'squad') + '-week-' + x.from + '-to-' + x.to + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('Downloaded ' + a.download);
+}
+function weekPrint(x){
+  const day = d => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '\u2013';
+  const squad = '<table class="rt"><thead><tr><th>Day</th><th>Wellness done</th><th>RPE done</th><th>Average RPE</th><th>Needing attention</th></tr></thead><tbody>'
+    + x.days.map(d => d.type === 'rest' ? '<tr class="rr"><td>' + day(d.date) + '</td><td colspan="4">Rest day</td></tr>'
+      : '<tr><td>' + day(d.date) + '</td><td>' + d.summary.wellbeingDone + ' of ' + d.summary.wellbeingRequired + ' <span>' + pct(d.summary.wellbeingDone, d.summary.wellbeingRequired) + '</span></td><td>' + (d.summary.rpeRequired ? d.summary.rpeDone + ' of ' + d.summary.rpeRequired + ' <span>' + pct(d.summary.rpeDone, d.summary.rpeRequired) + '</span>' : '\u2013') + '</td><td>' + (d.summary.avgRpe == null ? '\u2013' : d.summary.avgRpe) + '</td><td>' + d.summary.attention + '</td></tr>').join('') + '</tbody></table>';
+  const g = x.grid, glyph = s => s === 'stop' ? '\u2715' : s === 'act' ? '!' : '';
+  const grid = '<table class="rg"><thead><tr><th></th>' + g.dates.map(d => '<th>' + esc(day(d)) + '</th>').join('') + '</tr></thead><tbody>'
+    + g.rows.map(r => '<tr><th>' + esc(r.name) + '</th>' + r.cells.map(c => '<td><i class="hm ' + c.s + '">' + glyph(c.s) + '</i></td>').join('') + '</tr>').join('') + '</tbody></table>'
+    + '<div class="hlegend">' + ['stop', 'act', 'rev', 'ok', 'miss', 'rest'].map(s => '<span><i class="hm ' + s + '">' + glyph(s) + '</i>' + ST_TXT[s] + '</span>').join('') + '</div>';
+  const by = {}; x.rows.forEach(r => (by[r.id] = by[r.id] || { name: r.name, days: [] }).days.push(r));
+  const watch = Object.values(by).map(p => ({ p: p, bad: p.days.filter(r => r.status === 'stop' || r.status === 'act').length, rev: p.days.filter(r => r.status === 'rev').length }))
+    .filter(v => v.bad || v.rev >= 2).sort((a, b) => b.bad - a.bad || b.rev - a.rev || a.p.name.localeCompare(b.p.name));
+  const watchHtml = watch.length ? watch.map(v => '<div class="rw"><b>' + esc(v.p.name) + '</b><ul>' + v.p.days.filter(r => ['stop', 'act', 'rev'].includes(r.status))
+    .map(r => '<li><span class="hm ' + r.status + '">' + glyph(r.status) + '</span>' + esc(day(r.date)) + ' \u00b7 ' + esc(ST_TXT[r.status]) + (r.flags.length ? ': ' + esc(r.flags.join(', ')) : '') + '</li>').join('') + '</ul></div>').join('')
+    : '<p>Nobody stood out more than once this week.</p>';
+  const notes = x.rows.filter(r => r.w && r.w.notes);
+  const html = '<header><div><h1>' + esc(BRAND.club) + ' \u00b7 Weekly report</h1><p>' + esc(fmtDay(x.from, { day: 'numeric', month: 'long' })) + ' \u2013 ' + esc(fmtDay(x.to, { day: 'numeric', month: 'long', year: 'numeric' })) + '</p></div><p class="by">Printed by ' + esc(S.user.name) + '<br>' + esc(new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</p></header>'
+    + '<h2>Squad by day</h2>' + squad
+    + '<h2>Every player, every day</h2>' + grid
+    + '<h2>Players to watch</h2><p class="sub">Can\u2019t train or act now on any day, or review on two or more days.</p>' + watchHtml
+    + (notes.length ? '<h2>Notes from players</h2>' + notes.map(r => '<p class="rn"><b>' + esc(r.name) + '</b> \u00b7 ' + esc(day(r.date)) + ': ' + esc(r.w.notes) + '</p>').join('') : '')
+    + '<p class="foot">Confidential \u00b7 for staff only</p>';
+  let el = $('printRep'); if (!el) { el = document.createElement('div'); el.id = 'printRep'; document.body.appendChild(el); }
+  el.innerHTML = html;
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); removeEventListener('afterprint', done); };
+  addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); if (!window.__keepPrint) setTimeout(done, 500); }, 50);
+}
 
 function renderTrends(){
   const ser = S.data.series.slice(-S.range);
@@ -444,7 +560,7 @@ function renderTrends(){
   ];
   $('trends').innerHTML = defs.map(([k, l, o, unit, help]) => {
     const a = avg(k);
-    return '<div class="card chart"><h3>' + l + tip(help) + '</h3><div class="big num">' + (a == null ? '\u2013' : a + '<span class="muted" style="font-size:14px;font-weight:550">' + unit + ' avg</span>') + '</div>' + lineChart(pts(k), Object.assign({label: l}, o)) + '</div>';
+    return '<div class="card chart"><h3>' + l + tip(help) + '</h3><div class="big num">' + (a == null ? '\u2013' : a + '<span class="muted" style="font-size:14px;font-weight:550">' + unit + ' avg</span>') + '</div>' + lineChart(pts(k), Object.assign({label: l, join: true, sync: 'squad'}, o)) + '</div>';
   }).join('');
 }
 
@@ -544,7 +660,7 @@ function renderProfile(){
       + stat('Pain days', c.painDays, '', c.stressDays + ' stress \u00b7 ' + c.unableDays + ' unable to train')
     + '</div>'
     + '<div class="trends" style="grid-template-columns:1fr 1fr">'
-      + '<div class="card chart" style="grid-column:1/-1"><h3>Wellness z ' + tip('Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2]}) + '</div>'
+      + '<div class="card chart" style="grid-column:1/-1"><h3>Wellness z ' + tip('Sleep, hours and fatigue together against their own last 28 days. Below \u22121.5 = review, below \u22122 = act now.') + '</h3>' + lineChart(pts(x => x.z && x.z.total), {label:'Wellness z', min:-3, max:3, ticks:[-2,0,2], marks:[-1.5,-2], h:140, fmt: v => fmtZ(v)}) + '</div>'
       + '<div class="card chart"><h3>Sleep quality</h3>' + lineChart(pts(x => x.w && x.w.sleep), {label:'Sleep quality', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Fatigue</h3>' + lineChart(pts(x => x.w && x.w.fatigue), {label:'Fatigue', min:1, max:5, ticks:[1,3,5]}) + '</div>'
       + '<div class="card chart"><h3>Sleep hours</h3>' + lineChart(pts(x => x.w && x.w.hours), {label:'Sleep hours', min:0, max:12, ticks:[0,6,12]}) + '</div>'
@@ -614,7 +730,7 @@ function planRow(key, label, sub, p, badge){
     + '<label class="pt"' + (rest ? ' style="visibility:hidden"' : '') + '><span>RPE closes</span><input type="time" class="field ptime" data-pt="closeAt" aria-label="' + esc(label) + ' RPE closes" value="' + esc(p.closeAt || '') + '"' + (rest ? ' style="visibility:hidden"' : '') + '></label>'
     + '<div class="pbadge">' + (badge || '') + '</div></div>';
 }
-const PLAN_HEAD = '<div class="prow phead"><span>Date</span><span>Day</span><span>Wellness opens ' + tip('Leave empty to open from midnight.') + '</span><span>Wellness closes ' + tip('Optional. Wellness always closes when RPE opens.') + '</span><span>RPE opens ' + tip('Leave empty to release RPE by hand on the day.') + '</span><span>RPE closes ' + tip('Optional. Leave empty to close it by hand.') + '</span><span></span></div>';
+const PLAN_HEAD = '<div class="prow phead"><span>Date</span><span>Day</span><span>Wellness opens ' + tip('Leave empty to open from midnight.') + '</span><span>Wellness closes ' + tip('Optional. Wellness always closes when RPE opens.') + '</span><span>RPE opens ' + tip('Leave empty if you\u2019d rather press Release RPE on the dashboard yourself.') + '</span><span>RPE closes ' + tip('Optional. Leave empty to close it by hand.') + '</span><span></span></div>';
 function readRow(row){
   const v = k => row.querySelector('[data-pt="' + k + '"]').value;
   return { type: row.querySelector('[data-ptype][aria-pressed="true"]').dataset.ptype, wOpen: v('wOpen'), wClose: v('wClose'), openAt: v('openAt'), closeAt: v('closeAt') };
@@ -632,11 +748,12 @@ function openPlan(){
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ymd = dt => dt.toISOString().slice(0, 10);
 function planDayText(d){
-  if (d.type === 'rest') return '<span class="crest">Rest</span>';
-  const end = t => t ? '<span class="cend">\u2013' + t + '</span>' : '';
-  const w = d.wOpen || d.wClose ? (d.wOpen || '00:00') + end(d.wClose) : 'all day';
-  const r = d.openAt ? d.openAt + end(d.closeAt) : 'by hand';
-  return '<span class="cq cw"><b>W</b> ' + w + '</span><span class="cq cr"><b>RPE</b> ' + r + '</span>';
+  if (d.type === 'rest') return '<span class="crest">Rest day<span class="cend"><br>no questionnaires</span></span>';
+  const slot = (cls, name, short, a, b, none) => a || b
+    ? '<span class="cs on ' + cls + '"><b data-s="' + short + '">' + name + '</b><span>' + (b ? '' : '<span class="cend">from </span>') + (a || '00:00') + (b ? '<span class="cend">\u2013' + b + '</span>' : '') + '</span></span>'
+    : '<span class="cs off ' + cls + '"><b data-s="' + short + '">' + name + '</b><span>' + none + '</span></span>';
+  return slot('cw', 'Wellness', 'W', d.wOpen, d.wClose, 'no time set')
+    + slot('cr', 'RPE', 'RPE', d.openAt, d.closeAt, 'not scheduled');
 }
 function renderPlan(pl){
   S.plan = pl;
@@ -664,11 +781,11 @@ function renderPlan(pl){
   $('planBody').innerHTML =
     '<div class="card" style="padding:14px 16px">'
     + '<div class="calh"><button type="button" class="btn ghost sm" id="calPrev"' + (prevM < first ? ' disabled' : '') + ' aria-label="Previous month">\u2039</button><h3>' + MONTHS[m - 1] + ' ' + y + '</h3><button type="button" class="btn ghost sm" id="calNext"' + (nextM > lastM ? ' disabled' : '') + ' aria-label="Next month">\u203a</button>'
-    + '<span class="callegend"><span class="cq cw"><b>W</b> wellness</span><span class="cq cr"><b>RPE</b></span><span class="muted tiny"><i class="cchg"></i> changed</span></span></div>'
+    + '<span class="callegend"><span class="cs on cw lg">Scheduled</span><span class="cs off lg">Not scheduled</span><span class="muted tiny"><i class="cchg"></i> changed from weekly default</span></span></div>'
     + '<div class="cal">' + grid + '</div>'
     + (sel ? '<div class="pedit" id="pedit">' + planRow(sel.date, sel.date === pl.today ? 'Today' : shortDay(sel.date), '', sel, '')
         + '<div class="pacts">' + (sel.source === 'custom' ? '<button type="button" class="btn ghost sm" id="pReset">Back to weekly default</button>' : '') + '<button type="button" class="btn secondary sm" id="pCancel">Cancel</button><button type="button" class="btn sm" id="pSave">Save</button></div></div>'
-      : '<p class="muted small" style="margin:10px 2px 0">Click a day to change it. Players\u2019 links switch automatically at these times; the Release and Close buttons on the dashboard still work on the day.</p>')
+      : '<p class="muted small" style="margin:10px 2px 0">Click a day to set its times. Scheduled questionnaires open and close on their own, and players with reminders get a notification. <b>Not scheduled</b>: wellness is open all day, and RPE only opens when you press <b>Release RPE</b> on the dashboard.</p>')
     + '</div>'
     + '<details class="card" style="padding:12px 16px" id="weekBox" data-savewith="saveWeek" data-savename="Weekly default"' + (S.weekOpen ? ' open' : '') + '><summary style="cursor:pointer;font-weight:650">Weekly default ' + tip('Your normal week. Applies to every date you haven\u2019t changed individually.') + '</summary><div id="planWeek" style="margin-top:6px">' + PLAN_HEAD + week + '</div><button class="btn sm" id="saveWeek" style="margin-top:12px">Save weekly default</button><p class="formerr" id="weekErr"></p></details>';
   $('calPrev').onclick = () => { S.planMonth = prevM; S.planSel = null; renderPlan(S.plan); };
@@ -707,17 +824,47 @@ function bindPlanRow(row, save){
 
 /* ================= Settings ================= */
 
+/* ================= Guided tour (driver.js, github.com/kamranahmedse/driver.js) =================
+   Offered once per person on this device; Settings \u2192 Tour shows it again. */
+const tourKey = () => 'pos_tour1:' + (S.user && S.user.email);
+let tourMem = false;
+function tourSeen(){ try { return tourMem || !!localStorage.getItem(tourKey()); } catch (e) { return tourMem; } }
+function tourDone(){ tourMem = true; try { localStorage.setItem(tourKey(), '1'); } catch (e) {} const b = $('tourBar'); if (b) b.remove(); }
+function startTour(){
+  if (!window.driver) return;
+  tourDone();
+  const tab = (k, id) => () => { setTab(k); return $(id); };
+  const steps = [
+    { element: '.tabs', popover: { title: 'Three views', description: '<b>Today</b>: who needs attention now. <b>Squad</b>: everyone\u2019s answers in one table. <b>Trends</b>: how the squad and each player change over time. Keys 1, 2 and 3 switch too.' } },
+    { element: () => { setTab('today'); return document.querySelector('#attSec .sec-h') || $('attSec'); }, popover: { title: 'Needs attention', description: 'Players whose answers stand out today, most urgent first. Red only means they can\u2019t train. Click a player for their full profile.' } },
+    { element: '.kpis', popover: { title: 'Today in numbers', description: 'Check-ins received, RPE and how many players stand out. Click a number to see those players.' } },
+    { element: '.controls', popover: { title: 'Today\u2019s session', description: 'Switch training or rest day, and release or close RPE by hand if training runs early or late.' } },
+    { element: tab('squad', 'squadSec'), popover: { title: 'The whole squad', description: 'Every answer for the day. <b>Z-scores</b> shows each answer against the player\u2019s own last 28 days. Filter or search to narrow it down.' } },
+    { element: tab('trends', 'hmSec'), popover: { title: 'Squad at a glance', description: 'Every player, day by day. Amber squares are review and act-now days, so patterns jump out. <b>Weekly report</b> downloads it for Excel or prints it as a PDF.' } },
+    { element: '.datenav', popover: { title: 'Look back', description: 'Pick any earlier date: every view shows that day.' } },
+    { element: '#planBtn', popover: { title: 'Plan', description: 'Set when wellness and RPE open and close for each day. Players with reminders on get a notification when it opens and 15 minutes before it closes.' } },
+    { element: '#settingsBtn', popover: { title: 'Settings', description: 'Add players and share their personal links, check reminders, and manage staff access. You can replay this tour from here.' } }
+  ];
+  const d = window.driver.js.driver({
+    showProgress: true, progressText: '{{current}} of {{total}}', nextBtnText: 'Next', prevBtnText: 'Back', doneBtnText: 'Done',
+    popoverClass: 'pos-tour', stagePadding: 6, stageRadius: 12, smoothScroll: true,
+    steps: steps.map(x => ({ element: x.element, popover: Object.assign({ side: 'bottom', align: 'start' }, x.popover) })),
+    onDestroyed: () => setTab('today')
+  });
+  d.drive();
+}
+
 function openSettings(){
   closeOverlay();
   const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog');
-  const owner = S.user.role === 'owner';
+  const owner = S.user.role === 'owner', admin = owner || S.user.role === 'admin';
   dr.innerHTML = '<div class="dr-h"><h2>Settings</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b">'
-    + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>' + esc(S.user.name) + '</h3><p class="muted small">' + esc(S.user.email) + ' \u00b7 ' + (owner ? 'Owner' : 'Staff') + '</p></div><button class="btn secondary sm" id="logout">Sign out</button></div></div>'
+    + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>' + esc(S.user.name) + '</h3><p class="muted small">' + esc(S.user.email) + ' \u00b7 ' + (owner ? 'Owner' : admin ? 'Admin' : 'Staff') + '</p></div><div style="display:flex;gap:6px">' + (window.driver ? '<button class="btn secondary sm" id="tourAgain">Tour</button>' : '') + '<button class="btn secondary sm" id="logout">Sign out</button></div></div></div>'
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px"><h3>Players ' + tip('Each player has a private link: anyone with it can submit as that player. If a link is shared by mistake, use Reset link \u2014 the old one stops working.') + '</h3><button class="btn sm" id="loadLinks">Manage players</button></div><div class="list" id="links"><p class="muted small">Add players, switch them off, and copy or reset their links.</p></div></div>'
-    + '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Reminders ' + tip('Players who turn on reminders in their app get a phone notification when a questionnaire opens, and again 30 minutes before it closes if they haven\u2019t answered. Times come from the Plan.') + '</h3><div id="remindBox"><span class="spinner"></span></div></div>'
-    + (owner ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Staff access</h3><div class="list" id="staff"><span class="spinner"></span></div>'
-      + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sName" placeholder="Name" autocomplete="off"><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off"></div>'
+    + '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Reminders ' + tip('Players who turn on reminders in their app get a phone notification when a questionnaire opens, and again 15 minutes before it closes if they haven\u2019t answered. Times come from the Plan.') + '</h3><div id="remindBox"><span class="spinner"></span></div></div>'
+    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Staff access ' + tip('Admins can add staff and send invite and password-reset links, so someone can help when the owner is away. Only the owner makes admins.') + '</h3><div class="list" id="staff"><span class="spinner"></span></div>'
+      + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sFirst" placeholder="First name" required autocomplete="off"><input class="field" id="sLast" placeholder="Surname" autocomplete="off"></div><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off" style="margin-top:8px">'
       + '<details style="margin-top:8px"><summary class="link small" style="cursor:pointer">Or set a temporary password yourself</summary><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" style="margin-top:8px" autocomplete="off"></details>'
       + '<button class="btn sm" id="sGo" style="margin-top:10px">Add and share invite</button><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
@@ -727,6 +874,7 @@ function openSettings(){
   document.body.append(scrim, dr);
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); if (S.reload) { S.reload = false; load(); } });
+  if ($('tourAgain')) $('tourAgain').onclick = () => { closeOverlay(); setTimeout(startTour, 350); };
   $('logout').onclick = () => { api('staffLogout', S.session).finally(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
   const RNAME = {'w-open': 'Check-in open', 'w-last': 'Check-in closing', 'r-open': 'RPE open', 'r-last': 'RPE closing'};
   function showRemind(info){
@@ -802,15 +950,18 @@ function openSettings(){
     if ($('copyNew')) $('copyNew').onclick = () => { const set = {}; S.lastImport.forEach(n => set[n.toLowerCase()] = 1); copy(ps.filter(p => p.active && set[p.name.toLowerCase()]).map(p => p.name + '\t' + p.url).join('\n'), 'Links copied for the new players'); };
   }
   $('pwForm').onsubmit = ev => { ev.preventDefault(); api('changePassword', S.session, $('pw0').value, $('pw1').value).then(() => { toast('Password updated'); $('pwForm').reset(); $('pwErr').textContent = ''; }).catch(e => $('pwErr').textContent = e.message); };
-  if (owner) {
-    const showStaff = l => { $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : (u.pending ? '<span class="chip warn">Not set up yet</span><button class="btn ghost sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>') + '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>') + '</div>').join('');
+  if (admin) {
+    const showStaff = l => { $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.email === S.user.email ? '<span class="chip neutral">' + (u.role === 'owner' ? 'Owner' : 'Admin') + ' \u00b7 you</span>' : (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : u.role === 'admin' ? '<span class="chip neutral">Admin</span>' : '') + (u.pending ? '<span class="chip warn">Not set up yet</span><button class="btn ghost sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>') + (owner && u.role !== 'owner' ? '<button class="btn ghost sm" data-role="' + esc(u.email) + '" data-to="' + (u.role === 'admin' ? 'staff' : 'admin') + '">' + (u.role === 'admin' ? 'Remove admin' : 'Make admin') + '</button>' : '') + (u.role === 'owner' || (u.role === 'admin' && !owner) ? '' : '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>')) + '</div>').join('');
+      $('staff').querySelectorAll('[data-role]').forEach(b => b.onclick = () => { const to = b.dataset.to; if (to === 'admin' && !confirm('Make ' + b.dataset.role + ' an admin? They can add and remove staff and send password-reset links, including for you.')) return; b.disabled = true; api('setStaffRole', S.session, b.dataset.role, to).then(l => { showStaff(l); toast(to === 'admin' ? 'Now an admin' : 'Back to staff'); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
       $('staff').querySelectorAll('[data-slink]').forEach(b => b.onclick = () => {
         if (b.textContent === 'Reset password' && !confirm('Make a reset link for ' + b.dataset.slink + '? Their current password keeps working until they use it.')) return;
         b.disabled = true; api('staffLink', S.session, b.dataset.slink).then(k => { b.disabled = false; shareStaffLink(k, b); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
       $('staff').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirm('Remove access for ' + b.dataset.rm + '?')) api('removeStaff', S.session, b.dataset.rm).then(l => { showStaff(l); toast('Access removed'); }); }); };
     api('listStaff', S.session).then(showStaff);
-    $('addStaff').onsubmit = ev => { ev.preventDefault(); const pw = $('sPw').value, em = $('sEmail').value; $('sGo').disabled = true; api('addStaff', S.session, em, $('sName').value, pw).then(l => { showStaff(l); $('addStaff').reset(); $('sErr').textContent = ''; if (pw) return toast('Staff member added \u2014 send them their password');
+    $('addStaff').onsubmit = ev => { ev.preventDefault(); const pw = $('sPw').value, em = $('sEmail').value; $('sGo').disabled = true; api('addStaff', S.session, em, ($('sFirst').value.trim() + ' ' + $('sLast').value.trim()).trim(), pw).then(l => { showStaff(l); $('addStaff').reset(); $('sErr').textContent = ''; if (pw) return toast('Staff member added \u2014 send them their password');
       const nu = l.find(u => u.link), nb = nu && $('staff').querySelector('[data-slink="' + nu.email + '"]'); toast('Added \u2014 now send ' + (nu ? nu.name.split(' ')[0] : 'them') + ' the invite'); if (nu && nb) shareStaffLink(nu.link, nb); }).catch(e => $('sErr').textContent = e.message).finally(() => $('sGo').disabled = false); };
+  }
+  if (owner) {
     $('appUrlForm').onsubmit = ev => { ev.preventDefault(); api('setAppUrl', S.session, $('appUrl').value).then(u => { S.appUrl = u; $('appUrl').value = u; $('auErr').textContent = ''; toast(u ? 'Player links now use the app address' : 'Player links use the Google address'); }).catch(e => $('auErr').textContent = e.message); };
     api('getSystemInfo', S.session).then(i => { if (i.appUrl !== undefined && !$('appUrl').value) $('appUrl').value = S.appUrl = i.appUrl; });
     $('outAll').onclick = () => { if (confirm('Sign out every device, including this one?')) api('signOutEveryone', S.session).then(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
@@ -820,6 +971,7 @@ function openSettings(){
 /* ================= Bindings ================= */
 
 function bindDash(){
+  if ($('tourGo')) { $('tourGo').onclick = startTour; $('tourNo').onclick = tourDone; }
   const d = S.data;
   $('prev').onclick = () => load(addDays(d.date, -1));
   $('next').onclick = () => load(addDays(d.date, 1));
@@ -845,7 +997,8 @@ function bindDash(){
     S.filter = g; S.tab = 'squad'; render(); setTab('squad');
   });
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
-  app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); });
+  if ($('expBtn')) $('expBtn').onclick = e => exportMenu(e.currentTarget);
+  app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); renderGrid(); });
   $('q').oninput = e => { S.q = e.target.value; renderTable(); };
   app.querySelectorAll('[data-zview]').forEach(b => b.onclick = () => { S.zview = b.dataset.zview === '1'; try { localStorage.setItem('pos_zview', S.zview ? '1' : ''); } catch(e){} app.querySelectorAll('[data-zview]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
   $('tbl').onclick = e => {

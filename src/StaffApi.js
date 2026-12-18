@@ -23,6 +23,7 @@ function getDashboard(session, date) {
   const prev7 = squadSeries_(addDays_(date, -1), 7, a.players, a.W, a.R, a.days);
   view.summary.avgRpe7 = round1_(mean_(prev7.map(x => x.avgRpe)));
   view.series = squadSeries_(date, 28, a.players, a.W, a.R, a.days);
+  view.grid = squadGrid_(date, 14, a.players, a.W, a.R, a.days);
   view.today = today;
   view.isToday = date === today;
   let first = today;
@@ -31,6 +32,25 @@ function getDashboard(session, date) {
   view.user = publicUser_(me);
   view.version = APP_VERSION;
   return view;
+}
+
+/** Public (staff): the 7 days up to `date`, every player's answers, for the weekly CSV and printed report. */
+function exportWeek(session, date) {
+  const me = requireStaff_(session);
+  date = validDate_(date);
+  const a = loadAll_(), out = { from: addDays_(date, -6), to: date, days: [], rows: [] };
+  out.grid = squadGrid_(date, 7, a.players, a.W, a.R, a.days);
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays_(date, -i), v = buildDay_(d, a.players, a.W, a.R, a.days), type = out.grid.types[6 - i];
+    out.days.push({ date: d, type: type, summary: v.summary });
+    v.rows.forEach(r => {
+      if (!r.w && r.rpe === null && (!r.missingW || type === 'rest')) return; // a day off: nothing to report
+      out.rows.push({ date: d, id: r.id, name: r.name, w: r.w, rpe: r.rpe, z: r.z.total, missing: !r.w && r.missingW,
+        status: !r.w && r.rpe === null ? 'miss' : status_(r.flags), flags: r.flags.filter(f => f.sev >= 2 && f.code !== 'unable').map(f => f.label) });
+    });
+  }
+  audit_(me.email, 'Exported week', out.from + ' to ' + out.to);
+  return out;
 }
 
 /** Public (staff): individual player profile. */
@@ -106,6 +126,7 @@ function saveWeekPlan(session, week) {
   if (!Array.isArray(week) || week.length !== 7) throw Error('Invalid weekly plan');
   const clean = week.map(cleanPlanDay_);
   PropertiesService.getScriptProperties().setProperty('weekPlan', JSON.stringify(clean));
+  try { rearmReminders_(); } catch (e) { console.error(e); }
   audit_(me.email, 'Updated weekly plan', clean.map(x => x.type === 'rest' ? 'Rest' : 'W ' + (x.wOpen || '-') + '/' + (x.wClose || '-') + ' RPE ' + (x.openAt || '-') + '/' + (x.closeAt || '-')).join(' | '));
   return getPlan(session, 70);
 }
@@ -123,6 +144,7 @@ function savePlanDay(session, date, plan) {
       writeDay_(date, cleanPlanDay_(plan), me.email);
     }
   } finally { lock.releaseLock(); }
+  if (date === day_()) { try { rearmReminders_(); } catch (e) { console.error(e); } }
   audit_(me.email, 'Planned day', date + ' ' + JSON.stringify(plan));
   return getPlan(session, 70);
 }

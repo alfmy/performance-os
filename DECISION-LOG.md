@@ -76,3 +76,34 @@ and DMARC is p=quarantine, so mail Apps Script sends as owner@example.com is qua
 **Decision (Sam, option 1):** the app makes one-time links and the owner shares them like player links:
 invite (3 days) on adding a staff member, **Reset password** per staff member (24 hours), `ownerResetLink` in the editor for the owner.
 "Forgot password?" now tells staff to ask the owner. Considered: club IT adds Google to SPF/DKIM; a mail service (Postmark).
+
+## To revisit · Staff password resets depend on the owner (noted 2026-12-18, Sam)
+
+Fine for the early days, but if Sam is unavailable a staff member who forgets their password is locked out.
+Options, roughly in order of effort:
+1. **Second admin**: let the owner make another staff member an "admin" who can also share invite/reset links. No outside help needed (~1 hour).
+2. **Club IT allows Google to send as @example.com** (add Google to SPF, set up DKIM): self-service "Forgot password" emails work again (code from v0.7.2 is in git history).
+3. **Send from Outlook via Microsoft Graph** (an app registration in the club's Microsoft 365): emails come from a real club mailbox. Needs IT.
+4. **A mail service** (Postmark, Brevo…) on a sub-domain such as app.example.com. Needs an account and DNS changes.
+
+**Done in v0.7.4:** option 1 (admins). Options 2–4 stay open for self-service resets.
+
+## 2026-12-18 · v0.7.4 · Admins, clearer plan, reminder timing
+- **Admin role.** The owner can make any staff member an admin (Staff access → Make admin). Admins can add and remove staff and share invite/reset links, so resets no longer wait on the owner. Only the owner can make or remove admins, set the app link or sign everyone out. Checked on the server, not just hidden in the page.
+- **First name + surname** when adding staff.
+- **Plan calendar is explicit.** Each day shows "Wellness 07:00–10:00" / "RPE 12:30–17:00", or a dashed "not scheduled". "By hand" is gone: an unscheduled RPE only opens when staff press Release RPE; unscheduled wellness is open all day.
+- **Reminders:** a morning "Good morning! Your check-in is open" when wellness opens, then a nudge **15 min** (was 30) before it closes to anyone who hasn't answered. The same for RPE.
+- Changing today's times in the Plan re-arms today's reminders that haven't happened yet, so a moved session still gets its notifications.
+- Players can turn reminders on before answering (the card used to appear only afterwards).
+
+## 2026-12-18 · v0.7.5 · Offline check-ins, heat-map, weekly report, new charts, tour
+Sam asked for everything on the list except staff notes.
+- **No signal:** answers are saved on the phone and sent when there's a connection. The phone sends the time the
+  answer was given; the server trusts it only for earlier the same day (max 12 h), so a player can't move an answer to
+  another day. Worst case a player could claim an earlier time on the same day, which only affects their own entry.
+- **Heat-map** on the Trends tab, using exactly the Today rules (red only for can't train).
+- **Weekly report:** CSV with semicolons and decimal commas for Dutch Excel; text cells that start with = + - @ get a
+  leading ' so nothing runs as a formula. Printing uses the browser's "Save as PDF". No new permissions; audited.
+- **uPlot** replaces the hand-drawn SVG charts; **driver.js** gives the one-minute tour. Both are bundled into
+  `src/Vendor.html` (no CDN at run time, ~100 KB, MIT).
+- Not done: staff notes on players (Sam: not wanted).

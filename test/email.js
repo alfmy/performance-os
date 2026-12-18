@@ -33,7 +33,7 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   await p.goto('http://localhost:8766/staff.html'); await p.waitForSelector('#code');
   await p.fill('#code', g.props.setupCode); await p.fill('#nm', 'Sam'); await p.fill('#em', 'sam@example.com'); await p.fill('#pw', 'demo-password-1'); await p.click('#lb');
   await p.waitForSelector('.kpis'); await p.click('#settingsBtn'); await p.waitForSelector('#addStaff');
-  await p.fill('#sName', 'Sam Coach'); await p.fill('#sEmail', 'sam@club.nl'); await p.click('#sGo');
+  await p.fill('#sFirst', 'Sam'); await p.fill('#sLast', 'Coach'); await p.fill('#sEmail', 'sam@club.nl'); await p.click('#sGo');
   await p.waitForSelector('#shareMenu'); await p.waitForTimeout(300);
   await shot(p, 'staff-1-share-invite');
   const inviteMail = await p.getAttribute('#shareMenu a[href^="mailto:"]', 'href');
