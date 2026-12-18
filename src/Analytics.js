@@ -198,6 +198,13 @@ function buildProfile_(p, endDate, W, R, days) {
   return { id: p.id, name: p.name, endDate: endDate, series: series, periods: periods };
 }
 
+/** One word for a player's day, the same rules as Today: stop / act / rev / ok. */
+function status_(flags) {
+  if (flags.some(f => f.code === 'unable')) return 'stop';
+  if (flags.length && flags[0].sev === 3) return 'act';
+  return flags.reduce((t, f) => t + f.sev, 0) >= 2 ? 'rev' : 'ok';
+}
+
 /**
  * Squad heat-map: every active player over the `n` days up to `endDate` (most recent last).
  * s: 'stop' can't train · 'act' act now · 'rev' review · 'ok' answered, nothing stands out ·
@@ -216,9 +223,7 @@ function squadGrid_(endDate, n, players, W, R, days) {
       const w = W.get(d + '|' + p.id) || null, r = R.get(d + '|' + p.id), rpe = r ? r.rpe : null;
       if (!w && rpe === null) return { s: types[i] === 'rest' ? 'rest' : 'miss' };
       const flags = assess_(w, rpe, baseline_(p.id, d, W, R, 28), painStreak_(p.id, d, W));
-      const top = flags.length ? flags[0].sev : 0;
-      const s = flags.some(f => f.code === 'unable') ? 'stop' : top === 3 ? 'act' : flags.reduce((t, f) => t + f.sev, 0) >= 2 ? 'rev' : 'ok';
-      return { s: s, w: !!w, rpe: rpe, t: flags.filter(f => f.sev >= 2).map(f => f.label).slice(0, 3) };
+      return { s: status_(flags), w: !!w, rpe: rpe, t: flags.filter(f => f.sev >= 2).map(f => f.label).slice(0, 3) };
     })
   }));
   return { dates: dates, types: types, rows: rows };

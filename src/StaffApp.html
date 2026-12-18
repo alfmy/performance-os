@@ -147,7 +147,7 @@ function render(){
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
-    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance ' + tip('Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="card hmap" id="hmap"></div></section>'
+    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance ' + tip('Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
     + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
@@ -462,6 +462,68 @@ function renderGrid(){
     el.querySelectorAll('i.hm.picked').forEach(x => x.classList.remove('picked')); i.classList.add('picked');
     $('hinfo').innerHTML = '<b>' + esc(i.closest('tr').querySelector('.hn').textContent) + '</b> \u00b7 ' + esc(i.dataset.tip);
   });
+}
+
+/* ================= Weekly report: CSV for Excel, or a printed page / PDF ================= */
+function exportMenu(btn){
+  const old = document.querySelector('.sharemenu'); if (old) { old.remove(); if (old._for === btn) return; }
+  const m = document.createElement('div'); m.className = 'sharemenu'; m.setAttribute('role', 'menu'); m._for = btn;
+  m.innerHTML = '<button type="button" role="menuitem" data-x="csv">Download for Excel (CSV)</button><button type="button" role="menuitem" data-x="pdf">Print or save as PDF</button>';
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = (r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; m.remove(); weekly(b.dataset.x, btn); };
+  setTimeout(() => document.addEventListener('click', function off(e){ if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
+}
+function weekly(kind, btn){
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing\u2026';
+  api('exportWeek', S.session, S.date).then(x => { (kind === 'csv' ? weekCsv : weekPrint)(x); })
+    .catch(e => toast(e.message, true))
+    .then(() => { btn.disabled = false; btn.textContent = label; });
+}
+const ST_TXT = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'Fine', miss: 'No answer', rest: 'Rest day' };
+function weekCsv(x){
+  // Semicolons and decimal commas: what Excel expects on Dutch computers. Google Sheets reads it too.
+  const num = v => v == null ? '' : String(v).replace('.', ',');
+  const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(,\d+)?$/.test(v)) v = "'" + v; // no formulas from free text return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const head = ['Date', 'Player', 'Status', 'Wellness z', 'Sleep quality (1-5)', 'Sleep hours', 'Fatigue (1-5)', 'Stress', 'Pain', 'Pain where', 'Able to train', 'RPE (1-10)', 'Note', 'Why'];
+  const lines = [head.join(';')].concat(x.rows.map(r => { const w = r.w || {};
+    return [r.date, r.name, ST_TXT[r.status], num(r.z), num(w.sleep), num(w.hours), num(w.fatigue), w.stress || '', w.pain || '', [w.loc1, w.loc2].filter(Boolean).join(' & '), w.ready || '', num(r.rpe), w.notes || '', r.flags.join(', ')].map(cell).join(';'); }));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = (BRAND.short || 'squad') + '-week-' + x.from + '-to-' + x.to + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('Downloaded ' + a.download);
+}
+function weekPrint(x){
+  const day = d => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '\u2013';
+  const squad = '<table class="rt"><thead><tr><th>Day</th><th>Wellness done</th><th>RPE done</th><th>Average RPE</th><th>Needing attention</th></tr></thead><tbody>'
+    + x.days.map(d => d.type === 'rest' ? '<tr class="rr"><td>' + day(d.date) + '</td><td colspan="4">Rest day</td></tr>'
+      : '<tr><td>' + day(d.date) + '</td><td>' + d.summary.wellbeingDone + ' of ' + d.summary.wellbeingRequired + ' <span>' + pct(d.summary.wellbeingDone, d.summary.wellbeingRequired) + '</span></td><td>' + (d.summary.rpeRequired ? d.summary.rpeDone + ' of ' + d.summary.rpeRequired + ' <span>' + pct(d.summary.rpeDone, d.summary.rpeRequired) + '</span>' : '\u2013') + '</td><td>' + (d.summary.avgRpe == null ? '\u2013' : d.summary.avgRpe) + '</td><td>' + d.summary.attention + '</td></tr>').join('') + '</tbody></table>';
+  const g = x.grid, glyph = s => s === 'stop' ? '\u2715' : s === 'act' ? '!' : '';
+  const grid = '<table class="rg"><thead><tr><th></th>' + g.dates.map(d => '<th>' + esc(day(d)) + '</th>').join('') + '</tr></thead><tbody>'
+    + g.rows.map(r => '<tr><th>' + esc(r.name) + '</th>' + r.cells.map(c => '<td><i class="hm ' + c.s + '">' + glyph(c.s) + '</i></td>').join('') + '</tr>').join('') + '</tbody></table>'
+    + '<div class="hlegend">' + ['stop', 'act', 'rev', 'ok', 'miss', 'rest'].map(s => '<span><i class="hm ' + s + '">' + glyph(s) + '</i>' + ST_TXT[s] + '</span>').join('') + '</div>';
+  const by = {}; x.rows.forEach(r => (by[r.id] = by[r.id] || { name: r.name, days: [] }).days.push(r));
+  const watch = Object.values(by).map(p => ({ p: p, bad: p.days.filter(r => r.status === 'stop' || r.status === 'act').length, rev: p.days.filter(r => r.status === 'rev').length }))
+    .filter(v => v.bad || v.rev >= 2).sort((a, b) => b.bad - a.bad || b.rev - a.rev || a.p.name.localeCompare(b.p.name));
+  const watchHtml = watch.length ? watch.map(v => '<div class="rw"><b>' + esc(v.p.name) + '</b><ul>' + v.p.days.filter(r => ['stop', 'act', 'rev'].includes(r.status))
+    .map(r => '<li><span class="hm ' + r.status + '">' + glyph(r.status) + '</span>' + esc(day(r.date)) + ' \u00b7 ' + esc(ST_TXT[r.status]) + (r.flags.length ? ': ' + esc(r.flags.join(', ')) : '') + '</li>').join('') + '</ul></div>').join('')
+    : '<p>Nobody stood out more than once this week.</p>';
+  const notes = x.rows.filter(r => r.w && r.w.notes);
+  const html = '<header><div><h1>' + esc(BRAND.club) + ' \u00b7 Weekly report</h1><p>' + esc(fmtDay(x.from, { day: 'numeric', month: 'long' })) + ' \u2013 ' + esc(fmtDay(x.to, { day: 'numeric', month: 'long', year: 'numeric' })) + '</p></div><p class="by">Printed by ' + esc(S.user.name) + '<br>' + esc(new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</p></header>'
+    + '<h2>Squad by day</h2>' + squad
+    + '<h2>Every player, every day</h2>' + grid
+    + '<h2>Players to watch</h2><p class="sub">Can\u2019t train or act now on any day, or review on two or more days.</p>' + watchHtml
+    + (notes.length ? '<h2>Notes from players</h2>' + notes.map(r => '<p class="rn"><b>' + esc(r.name) + '</b> \u00b7 ' + esc(day(r.date)) + ': ' + esc(r.w.notes) + '</p>').join('') : '')
+    + '<p class="foot">Confidential \u00b7 for staff only</p>';
+  let el = $('printRep'); if (!el) { el = document.createElement('div'); el.id = 'printRep'; document.body.appendChild(el); }
+  el.innerHTML = html;
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); removeEventListener('afterprint', done); };
+  addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); if (!window.__keepPrint) setTimeout(done, 500); }, 50);
 }
 
 function renderTrends(){
@@ -881,6 +943,7 @@ function bindDash(){
     S.filter = g; S.tab = 'squad'; render(); setTab('squad');
   });
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
+  if ($('expBtn')) $('expBtn').onclick = e => exportMenu(e.currentTarget);
   app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); renderGrid(); });
   $('q').oninput = e => { S.q = e.target.value; renderTable(); };
   app.querySelectorAll('[data-zview]').forEach(b => b.onclick = () => { S.zview = b.dataset.zview === '1'; try { localStorage.setItem('pos_zview', S.zview ? '1' : ''); } catch(e){} app.querySelectorAll('[data-zview]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });

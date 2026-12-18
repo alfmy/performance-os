@@ -555,3 +555,17 @@ test('squad heat-map: every active player, 14 days, same rules as Today', () => 
   // a player who flags today is amber/red in the grid exactly when Today lists them
   d.rows.forEach(r => { const c = d.grid.rows.find(x => x.id === r.id).cells[13]; assert.equal(['stop', 'act', 'rev'].includes(c.s), r.attention, r.name); });
 });
+
+test('weekly export: staff only, 7 days, one row per answer or missed training day, audited', () => {
+  const { g, tok } = env();
+  const S = staff(g);
+  assert.throws(() => g.call('exportWeek', tok(1), ''), /sign in|Session|AUTH/i);
+  g.call('submitCheckin', tok(1), Object.assign({}, W, { ready: 'No', notes: '=HYPERLINK("x")' }));
+  const x = g.call('exportWeek', S, '');
+  assert.equal(x.days.length, 7); assert.equal(x.to, TODAY); assert.equal(x.grid.dates.length, 7);
+  const mine = x.rows.find(r => r.date === TODAY && r.id === g.sheets.Players.data[1][0]);
+  assert.equal(mine.status, 'stop'); assert.ok(!mine.flags.includes('Unable to train'));
+  x.rows.forEach(r => assert.ok(r.date >= x.from && r.date <= x.to));
+  x.days.forEach((d, i) => { if (d.type === 'rest') assert.ok(!x.rows.some(r => r.date === d.date && r.status === 'miss')); });
+  assert.ok(g.sheets.Audit.data.some(r => r[2] === 'Exported week'));
+});

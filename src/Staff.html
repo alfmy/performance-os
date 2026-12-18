@@ -122,6 +122,40 @@ i.hm.rest{background:repeating-linear-gradient(135deg,#efefef 0 4px,#f8f8f8 4px 
 i.hm.picked{outline:2px solid var(--text);outline-offset:1px}
 @media (hover:hover){.hinfo{display:none}}
 @media (hover:none){.hmap [data-tip]::after{display:none!important}}
+#printRep{display:none}
+@media print{
+  @page{size:A4 portrait;margin:14mm 12mm}
+  body.printing>*:not(#printRep){display:none!important}
+  body.printing{background:#fff!important}
+  body.printing #printRep{display:block;color:#111;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+body.printing #printRep header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--brand);padding-bottom:8px;margin-bottom:4px}
+body.printing #printRep h1{font-size:20px;margin:0}
+body.printing #printRep header p{margin:2px 0 0;color:#555;font-size:12px}
+body.printing #printRep .by{text-align:right;font-size:10px}
+body.printing #printRep h2{font-size:13.5px;margin:16px 0 6px;break-after:avoid}
+body.printing #printRep .sub{margin:-2px 0 6px;color:#666}
+body.printing #printRep table{display:table;width:auto;border-collapse:collapse}
+body.printing #printRep thead{display:table-header-group}body.printing #printRep tbody{display:table-row-group}
+body.printing #printRep tr{display:table-row;padding:0;background:none;break-inside:avoid}
+body.printing #printRep th,body.printing #printRep td{display:table-cell;position:static;box-shadow:none;background:none;text-transform:none;letter-spacing:0;font-size:11px;color:#111;white-space:nowrap}
+body.printing #printRep td::before{content:none}
+body.printing #printRep .rt th,body.printing #printRep .rt td{border-bottom:1px solid #ddd;padding:4px 14px 4px 0;text-align:left}
+body.printing #printRep .rt th{font-weight:700;color:#555}
+body.printing #printRep .rt td span{color:#777}body.printing #printRep .rr td{color:#888}
+body.printing #printRep .rg th,body.printing #printRep .rg td{border:0;padding:1.5px;text-align:center}
+body.printing #printRep .rg tbody th{text-align:left;font-weight:600;padding-right:10px}
+body.printing #printRep .rg thead th{font-weight:600;color:#555;font-size:10px}
+body.printing #printRep i.hm{height:15px;min-width:60px;font-size:9px;border-radius:3px}
+body.printing #printRep .hlegend{margin-top:6px;font-size:10px}
+body.printing #printRep .hlegend i.hm{min-width:12px;width:12px;height:12px}
+body.printing #printRep .rw{break-inside:avoid;margin:0 0 6px}
+body.printing #printRep .rw ul{margin:2px 0 0;padding:0;list-style:none}
+body.printing #printRep .rw li{display:flex;align-items:center;gap:6px;margin:2px 0}
+body.printing #printRep span.hm{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:3px;font-size:8px;font-weight:800}
+body.printing #printRep span.hm.rev{background:#fde3a1}body.printing #printRep span.hm.act{background:var(--warn)}body.printing #printRep span.hm.stop{background:var(--crit);color:#fff}
+body.printing #printRep .rn{margin:3px 0;break-inside:avoid}
+body.printing #printRep .foot{margin-top:18px;color:#888;font-size:9.5px;text-align:center}
 .hlegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:12.5px;color:var(--muted)}
 .hlegend span{display:inline-flex;align-items:center;gap:6px}
 .hlegend i.hm{height:16px;min-width:16px;width:16px;font-size:10px;border-radius:4px}
