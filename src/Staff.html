@@ -93,6 +93,38 @@ td.name{font-weight:620}
 .zrow .s-l{flex:1 0 100%;font-size:12.5px;color:var(--muted);font-weight:600}
 .flagtxt{font-size:13px;color:var(--muted);max-width:280px}
 .trends{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.hmap{padding:14px 16px 12px}
+.hscroll{overflow-x:auto;margin:0 -4px}
+.hmap table{border-collapse:separate;border-spacing:3px;width:100%}
+.hmap th{font-size:11.5px;font-weight:650;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;line-height:1.15;padding:0 0 4px;min-width:22px}
+.hmap th span{display:block;font-weight:550;font-size:10.5px}
+.hmap th.hn{position:sticky;left:0}
+.hmap thead th.rest{opacity:.55}.hmap thead th.cur{color:var(--brand)}
+.hmap th.hn{text-align:left;font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;padding:0 10px 0 2px;cursor:pointer;position:sticky;left:0;background:var(--card);z-index:1;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.hmap thead .hn{cursor:default;font-weight:500}
+.hmap tbody .hn:hover{color:var(--brand)}
+.hmap td{padding:0;border:0;font-size:inherit}
+/* the heat-map is a real grid on every screen: undo the squad table's styles (and its phone card layout) */
+.hmap table,.hmap table{display:table}.hmap thead{display:table-header-group}.hmap tbody{display:table-row-group}
+.hmap tbody tr,.hmap thead tr{display:table-row;padding:0;background:none;border:0}
+.hmap td,.hmap th{display:table-cell;border:0;box-shadow:none;text-transform:none;letter-spacing:0}
+.hmap thead th{position:static;background:none}
+.hmap tbody tr:hover td{background:none}
+.hmap td::before{content:none}
+i.hm{display:flex;align-items:center;justify-content:center;height:24px;min-width:22px;border-radius:6px;font-style:normal;font-size:12px;font-weight:800;line-height:1;cursor:default}
+i.hm.ok{background:var(--good-wash);box-shadow:inset 0 0 0 1px #cdebd3}
+i.hm.rev{background:#fde3a1;color:var(--warn-ink)}
+i.hm.act{background:var(--warn);color:#4a3000}
+i.hm.stop{background:var(--crit);color:#fff}
+i.hm.miss{box-shadow:inset 0 0 0 1.5px var(--axis);background:transparent}
+i.hm.rest{background:repeating-linear-gradient(135deg,#efefef 0 4px,#f8f8f8 4px 8px)}
+.hinfo{margin:10px 2px 0;font-size:13px;color:var(--muted);min-height:18px}.hinfo b{color:var(--text)}
+i.hm.picked{outline:2px solid var(--text);outline-offset:1px}
+@media (hover:hover){.hinfo{display:none}}
+@media (hover:none){.hmap [data-tip]::after{display:none!important}}
+.hlegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.hlegend span{display:inline-flex;align-items:center;gap:6px}
+.hlegend i.hm{height:16px;min-width:16px;width:16px;font-size:10px;border-radius:4px}
 .chart{padding:16px}
 .chart h3{font-size:13px;color:var(--muted);font-weight:600;display:flex;align-items:center}
 .chart .big{font-size:24px;font-weight:680;letter-spacing:-.02em;margin:2px 0 6px}
@@ -191,6 +223,7 @@ body:has(.drawer.on){overflow:hidden}
   table,tbody,tr,td{display:block}
   tbody tr{background:#fff;border-bottom:1px solid var(--line);padding:12px 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px 6px}
   td{border:0;padding:0;font-size:13px}
+  .hmap{padding:12px 10px}.hmap th.hn{max-width:96px;font-size:12.5px;padding-right:6px}.hmap thead th{min-width:20px}i.hm{min-width:20px;height:22px}
   td.name{grid-column:1/-1;font-size:16px;display:flex;justify-content:space-between;align-items:center}
   td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
   td.flagcell{grid-column:1/-1}

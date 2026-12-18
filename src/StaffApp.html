@@ -147,12 +147,13 @@ function render(){
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
-    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2><div class="seg" role="group" aria-label="Trend range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="trends" id="trends"></div></section></div>'
+    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance ' + tip('Every player, day by day, up to the selected date. Colours use the same rules as Today: red = can\u2019t train, amber = act now, light amber = review. Hover or tap a square for the reason; click a name for the player\u2019s profile.') + '</h2><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div><div class="card hmap" id="hmap"></div></section>'
+    + '<section class="sec"><div class="sec-h"><h2>Squad trends ' + tip('Daily squad averages up to the selected date. Rest days are skipped.') + '</h2></div><div class="trends" id="trends"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   document.body.dataset.view = S.tab;
   bindDash();
-  renderTable(); renderTrends();
+  renderTable(); renderTrends(); renderGrid();
   const hd = app.querySelector('.top'); if (hd) document.documentElement.style.setProperty('--hh', hd.offsetHeight + 'px');
 }
 
@@ -431,6 +432,37 @@ document.addEventListener('pointermove', e => {
   ct.innerHTML = '<b>' + (p.y == null ? '\u2013' : esc(c.opt.fmt ? c.opt.fmt(p.y) : p.y)) + '</b> <span style="opacity:.7">' + esc(c.opt.label) + '</span><br><span style="opacity:.7">' + esc(p.long || p.x) + (p.note ? ' \u00b7 ' + esc(p.note) : '') + '</span>';
   ct.style.left = Math.min(e.clientX + 12, innerWidth - 200) + 'px'; ct.style.top = (e.clientY - 48) + 'px';
 });
+
+/* Squad heat-map: one row per player, one square per day. The 28-day range shows the last 14 (it has to fit). */
+const HM = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'Answered \u00b7 nothing stands out', miss: 'Training day \u00b7 no answer', rest: 'Rest day' };
+function renderGrid(){
+  const g = S.data.grid, el = $('hmap'); if (!el) return;
+  if (!g || !g.rows.length) { el.innerHTML = '<p class="muted" style="padding:18px;margin:0">No active players yet.</p>'; return; }
+  const n = Math.min(S.range, g.dates.length), k = g.dates.length - n, dates = g.dates.slice(k), types = g.types.slice(k);
+  const W = { stop: 9, act: 4, rev: 1 };
+  const rows = g.rows.map(r => ({ r: r, cells: r.cells.slice(k) })).map(x => Object.assign(x, { w: x.cells.reduce((t, c) => t + (W[c.s] || 0), 0) }))
+    .sort((a, b) => b.w - a.w || a.r.name.localeCompare(b.r.name));
+  const head = '<tr><th class="hn"><span class="muted">' + rows.length + ' players</span></th>' + dates.map((d, i) => {
+    const [y, m, dd] = d.split('-').map(Number), wd = new Date(y, m - 1, dd).toLocaleDateString('en-GB', { weekday: 'narrow' });
+    return '<th class="' + (types[i] === 'rest' ? 'rest' : '') + (d === S.data.date ? ' cur' : '') + '"><span>' + wd + '</span>' + dd + '</th>';
+  }).join('') + '</tr>';
+  const body = rows.map(x => '<tr data-player="' + esc(x.r.id) + '" tabindex="0"><th class="hn">' + esc(x.r.name) + '</th>' + x.cells.map((c, i) => {
+    const t = fmtDay(dates[i], { weekday: 'short', day: 'numeric', month: 'short' }) + ' \u00b7 ' + HM[c.s] + (c.t && c.t.length ? ': ' + c.t.join(', ') : '') + (c.rpe != null ? ' \u00b7 RPE ' + c.rpe : '') + (c.s !== 'miss' && c.s !== 'rest' && !c.w ? ' \u00b7 RPE only' : '');
+    return '<td><i class="hm ' + c.s + (i > n - 4 ? ' tip-right' : '') + '" data-tip="' + esc(t) + '" aria-label="' + esc(t) + '">' + (c.s === 'stop' ? '\u2715' : c.s === 'act' ? '!' : '') + '</i></td>';
+  }).join('') + '</tr>').join('');
+  el.innerHTML = '<div class="hscroll"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>'
+    + '<p class="hinfo" id="hinfo" aria-live="polite">Tap a square to see why.</p>'
+    + '<div class="hlegend">' + ['stop', 'act', 'rev', 'ok', 'miss', 'rest'].map(s => '<span><i class="hm ' + s + '">' + (s === 'stop' ? '\u2715' : s === 'act' ? '!' : '') + '</i>' + HM[s].split(' \u00b7 ')[0].replace('Answered', 'Fine').replace('Training day', 'No answer') + '</span>').join('') + '</div>';
+  el.querySelectorAll('tbody tr').forEach(tr => {
+    tr.querySelector('.hn').onclick = () => openProfile(tr.dataset.player);
+    tr.onkeydown = e => { if (e.key === 'Enter') openProfile(tr.dataset.player); };
+  });
+  // Phones have no hover: a tap writes the reason under the grid
+  el.querySelectorAll('td i.hm').forEach(i => i.onclick = () => {
+    el.querySelectorAll('i.hm.picked').forEach(x => x.classList.remove('picked')); i.classList.add('picked');
+    $('hinfo').innerHTML = '<b>' + esc(i.closest('tr').querySelector('.hn').textContent) + '</b> \u00b7 ' + esc(i.dataset.tip);
+  });
+}
 
 function renderTrends(){
   const ser = S.data.series.slice(-S.range);
@@ -849,7 +881,7 @@ function bindDash(){
     S.filter = g; S.tab = 'squad'; render(); setTab('squad');
   });
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { S.filter = b.dataset.filter; app.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
-  app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); });
+  app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { S.range = Number(b.dataset.range); app.querySelectorAll('[data-range]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTrends(); renderGrid(); });
   $('q').oninput = e => { S.q = e.target.value; renderTable(); };
   app.querySelectorAll('[data-zview]').forEach(b => b.onclick = () => { S.zview = b.dataset.zview === '1'; try { localStorage.setItem('pos_zview', S.zview ? '1' : ''); } catch(e){} app.querySelectorAll('[data-zview]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTable(); });
   $('tbl').onclick = e => {

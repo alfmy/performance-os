@@ -23,6 +23,7 @@ function getDashboard(session, date) {
   const prev7 = squadSeries_(addDays_(date, -1), 7, a.players, a.W, a.R, a.days);
   view.summary.avgRpe7 = round1_(mean_(prev7.map(x => x.avgRpe)));
   view.series = squadSeries_(date, 28, a.players, a.W, a.R, a.days);
+  view.grid = squadGrid_(date, 14, a.players, a.W, a.R, a.days);
   view.today = today;
   view.isToday = date === today;
   let first = today;
