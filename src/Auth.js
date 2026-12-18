@@ -269,7 +269,7 @@ function requestPasswordReset(email) {
   if (c.get(k)) return true;              // one email per address per 10 minutes
   c.put(k, '1', 600);
   const u = staffList_().find(x => x.email === e);
-  if (u) { try { sendPwLink_(u, u.hash ? 'reset' : 'invite', ''); } catch (err) { console.error(err); } }
+  if (u) { try { sendPwLink_(u, u.hash ? 'reset' : 'invite', ''); } catch (err) { console.error(err); audit_(e, 'Password reset email FAILED', String(err && err.message || err)); } }
   else audit_(e, 'Password reset asked (no account)', '');
   return true;
 }
