@@ -62,7 +62,18 @@ function submitCheckin(token, d) {
   if (!lock.tryLock(25000)) throw Error('Lots of check-ins right now. Please tap submit again.');
   let duplicate = false;
   try {
-    const now = new Date(), date = day_(now), day = dayInfo_(date);
+    // Answers saved on the phone without signal carry the time they were given (d.at). They count for that
+    // time only if it was earlier today and at most 12 hours ago; otherwise the server's own clock decides.
+    const real = new Date(), at = Number(d.at), saved = d.at != null && isFinite(at) && at < real.getTime() - 60000
+      && real.getTime() - at <= 12 * 3600000 && day_(new Date(at)) === day_(real);
+    const now = saved ? new Date(at) : real, date = day_(now);
+    let map;
+    if (saved) {
+      map = Object.assign({}, days_());
+      Object.defineProperty(map, '__today', { value: date });
+      Object.defineProperty(map, '__now', { value: Utilities.formatDate(now, tz_(), 'HH:mm') });
+    }
+    const day = dayInfo_(date, map);
     if (d.type === 'wellness') {
       if (wellbeingRows_().some(x => x.id === p.id && x.date === date)) duplicate = true;
       else {

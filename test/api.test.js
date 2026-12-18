@@ -520,3 +520,23 @@ test('changing today\'s times re-arms reminders that are still ahead', () => {
   withNow(g, '08:00', () => g.call('savePlanDay', S, today, { type: 'training', wOpen: '07:45', wClose: '10:30', openAt: '12:00', closeAt: '17:00' }));
   assert.equal(g.props['pushed:' + today + ':w-open'], '07:45', 'already past: not sent twice');
 });
+
+test('answers saved on the phone without signal count for the time they were given (today only)', (t) => {
+  const real = new Date();
+  if (real.getHours() < 2) return t.skip('needs an hour of today behind us');
+  const { g, tok } = env();
+  const S = staff(g), hm = ms => fmt(new Date(ms), TZ, 'HH:mm');
+  // wellness closed 30 minutes ago
+  g.call('savePlanDay', S, TODAY, { type: 'training', wOpen: '', wClose: hm(real.getTime() - 30 * 60000), openAt: '', closeAt: '' });
+  assert.throws(() => g.call('submitCheckin', tok(1), Object.assign({}, W)), /closed/);
+  // answered an hour ago with no signal: accepted, stamped with that time
+  const at = real.getTime() - 60 * 60000;
+  const r = g.call('submitCheckin', tok(1), Object.assign({}, W, { at: at }));
+  assert.equal(r.ok, true);
+  const row = g.sheets.Wellbeing.data[g.sheets.Wellbeing.data.length - 1];
+  assert.equal(new Date(row[0]).getTime(), at);
+  // yesterday, or the future: ignored, so the window is judged now and it's closed
+  assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: real.getTime() - 26 * 3600000 })), /closed/);
+  assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: real.getTime() + 3600000 })), /closed/);
+  assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W, { at: 'x' })), /closed/);
+});
