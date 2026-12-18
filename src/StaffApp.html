@@ -144,7 +144,7 @@ function render(){
     + '<div class="logo"><i class="mark"></i><span class="lt">' + esc(BRAND.club) + '<small>' + esc(BRAND.app) + '</small></span></div>'
     + '<div class="datenav" role="group" aria-label="Date">'
       + '<button type="button" id="prev" aria-label="Previous day" data-tip="Previous day">\u2039</button>'
-      + '<input type="date" id="dpick" value="' + d.date + '" max="' + d.today + '" aria-label="Choose date">'
+      + '<input type="date" id="dpick" value="' + d.date + '" max="' + addDaysYmd(d.today, 365) + '" aria-label="Choose date" title="Past days show answers; future days open the Plan">'
       + '<button type="button" id="next" aria-label="Next day" ' + (d.isToday ? 'disabled' : '') + '>\u203a</button>'
       + (d.isToday ? '' : '<button type="button" id="today">Today</button>')
     + '</div>'
@@ -775,7 +775,9 @@ function readRow(row){
   const v = k => row.querySelector('[data-pt="' + k + '"]').value;
   return { type: row.querySelector('[data-ptype][aria-pressed="true"]').dataset.ptype, wOpen: v('wOpen'), wClose: v('wClose'), openAt: v('openAt'), closeAt: v('closeAt') };
 }
-function openPlan(){
+function addDaysYmd(d, n){ const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function openPlan(day){
+  if (typeof day !== 'string') day = null;
   closeOverlay();
   const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer wide'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
@@ -783,7 +785,7 @@ function openPlan(){
   document.body.append(scrim, dr);
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
-  S.planSel = null; api('getPlan', S.session, 366).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+  S.planSel = day || null; S.planMonth = day ? day.slice(0, 7) : null; api('getPlan', S.session, 366).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
 }
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ymd = dt => dt.toISOString().slice(0, 10);
@@ -1033,12 +1035,12 @@ function bindDash(){
   const d = S.data;
   $('prev').onclick = () => load(addDays(d.date, -1));
   $('next').onclick = () => load(addDays(d.date, 1));
-  $('dpick').onchange = e => e.target.value && load(e.target.value);
+  $('dpick').onchange = e => { const v = e.target.value; if (!v) return; if (v > S.data.today) { e.target.value = S.data.date; openPlan(v); } else load(v); };
   ['today', 'today2'].forEach(id => { if ($(id)) $(id).onclick = () => load(d.today); });
   $('settingsBtn').onclick = openSettings;
   app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   app.querySelector('.tabs').onkeydown = e => { const i = TABS.findIndex(t => t[0] === S.tab), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -9; if (j > -9) { const k = TABS[(j + TABS.length) % TABS.length][0]; setTab(k, {keepScroll: true}); $('t-' + k).focus(); e.preventDefault(); } };
-  $('planBtn').onclick = openPlan;
+  $('planBtn').onclick = () => openPlan();
   app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
     if (b.getAttribute('aria-pressed') === 'true') return;
     b.disabled = true;
