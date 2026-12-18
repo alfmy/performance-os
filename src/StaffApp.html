@@ -767,7 +767,7 @@ function openPlan(){
   document.body.append(scrim, dr);
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
-  S.planSel = null; api('getPlan', S.session, 70).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
+  S.planSel = null; api('getPlan', S.session, 366).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
 }
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ymd = dt => dt.toISOString().slice(0, 10);
@@ -824,9 +824,24 @@ function renderPlan(pl){
     const send = (plan, msg) => {
       $('pSave').disabled = true; $('pSave').textContent = 'Saving\u2026';
       // Show the change on the calendar straight away; the server's answer replaces it.
-      if (plan) { Object.assign(byDate[date], plan, { source: 'custom' }); S.planSel = null; renderPlan(S.plan); }
-      api('savePlanDay', S.session, date, plan).then(np => { S.planSel = null; renderPlan(np); toast(msg); })
-        .catch(e => { S.planSel = date; api('getPlan', S.session, 70).then(renderPlan).catch(() => {}); toast(e.message, true); });
+      if (plan) { const cur = S.plan.days.find(x => x.date === date); if (cur) Object.assign(cur, plan, { source: 'custom' }); S.planSel = null; renderPlan(S.plan); }
+      // Saves go out one at a time, in order. Changes still on their way stay on the calendar,
+      // and an answer never closes the editor of another day.
+      const pend = S.planPending || (S.planPending = []), item = { date: date, plan: plan };
+      pend.push(item);
+      const done = () => { const i = pend.indexOf(item); if (i >= 0) pend.splice(i, 1); };
+      S.planQ = (S.planQ || Promise.resolve()).then(() => api('savePlanDay', S.session, date, plan)).then(np => {
+        done();
+        const by = {}; np.days.forEach(d => by[d.date] = d);
+        pend.forEach(q => { if (q.plan && by[q.date]) Object.assign(by[q.date], q.plan, { source: 'custom' }); });
+        if (S.planSel === date) S.planSel = null;
+        if (S.planSel && $('pedit')) S.plan = np; else renderPlan(np);
+        toast(msg);
+      }, e => {
+        done();
+        api('getPlan', S.session, 366).then(np => { if (S.planSel && $('pedit')) S.plan = np; else renderPlan(np); }).catch(() => {});
+        toast(label + ': ' + e.message, true);
+      });
     };
     $('pSave').onclick = () => send(readRow(row), 'Saved ' + label);
     $('pCancel').onclick = () => { S.planSel = null; renderPlan(S.plan); };
