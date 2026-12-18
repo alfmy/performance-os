@@ -6,6 +6,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const ICON = {
   alert:'<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5a1 1 0 0 1 .87.5l6 10.5A1 1 0 0 1 14 14H2a1 1 0 0 1-.87-1.5l6-10.5A1 1 0 0 1 8 1.5zm0 4a.75.75 0 0 0-.75.75v3a.75.75 0 0 0 1.5 0v-3A.75.75 0 0 0 8 5.5zm0 6.75a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z"/></svg>',
   dot:'<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="4"/></svg>',
+  bell:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7.2a4 4 0 0 1 8 0V11l1.2 1.5H2.8L4 11z"/><path d="M6.6 14a1.5 1.5 0 0 0 2.8 0"/></svg>',
   check:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>',
   minus:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h8"/></svg>',
   moon:'<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 9.6A5.5 5.5 0 1 1 6.4 2.5a4.5 4.5 0 0 0 7.1 7.1z"/></svg>',
@@ -605,6 +606,7 @@ function openSettings(){
   dr.innerHTML = '<div class="dr-h"><h2>Settings</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b">'
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>' + esc(S.user.name) + '</h3><p class="muted small">' + esc(S.user.email) + ' \u00b7 ' + (owner ? 'Owner' : 'Staff') + '</p></div><button class="btn secondary sm" id="logout">Sign out</button></div></div>'
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px"><h3>Players ' + tip('Each player has a private link: anyone with it can submit as that player. If a link is shared by mistake, use Reset link \u2014 the old one stops working.') + '</h3><button class="btn sm" id="loadLinks">Manage players</button></div><div class="list" id="links"><p class="muted small">Add players, switch them off, and copy or reset their links.</p></div></div>'
+    + '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Reminders ' + tip('Players who turn on reminders in their app get a phone notification when a questionnaire opens, and again 30 minutes before it closes if they haven\u2019t answered. Times come from the Plan.') + '</h3><div id="remindBox"><span class="spinner"></span></div></div>'
     + (owner ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">Staff access</h3><div class="list" id="staff"><span class="spinner"></span></div>'
       + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sName" placeholder="Name"><input class="field" id="sEmail" type="email" placeholder="Email" required></div><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="off"><button class="btn sm" style="margin-top:10px">Add staff member</button><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
@@ -615,10 +617,32 @@ function openSettings(){
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); if (S.reload) { S.reload = false; load(); } });
   $('logout').onclick = () => { api('staffLogout', S.session).finally(() => { saveSession(null); S.data = null; closeOverlay(); boot(); }); };
+  const RNAME = {'w-open': 'Check-in open', 'w-last': 'Check-in closing', 'r-open': 'RPE open', 'r-last': 'RPE closing'};
+  function showRemind(info){
+    const box = $('remindBox'); if (!box) return;
+    const st = !info.key ? '<span class="chip warn">' + ICON.alert + 'Not set up</span>' : info.paused ? '<span class="chip neutral">' + ICON.minus + 'Paused</span>' : !info.trigger ? '<span class="chip warn">' + ICON.alert + 'Not switched on</span>' : '<span class="chip good">' + ICON.check + 'On</span>';
+    const note = !info.key ? (info.keyError || 'The sending key is missing from Script Properties.') : !info.trigger ? 'Run setupReminders once in the Apps Script editor.' : '';
+    const sent = info.sentToday.length ? info.sentToday.map(x => RNAME[x.key] + ' ' + esc(x.at)).join(' \u00b7 ') : 'None yet';
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span>' + st + '</span><span class="muted small" style="flex:1">' + info.players + ' player' + (info.players === 1 ? '' : 's') + ' signed up</span>'
+      + (info.key ? '<button class="btn secondary sm" id="rPause">' + (info.paused ? 'Resume' : 'Pause') + '</button>' : '') + '</div>'
+      + (note ? '<p class="muted small" style="margin:6px 0">' + esc(note) + '</p>' : '')
+      + '<p class="muted small" style="margin:6px 0">Sent today: ' + sent + '</p>'
+      + (info.key ? '<div style="display:flex;gap:8px;margin-top:8px"><select class="field" id="rWho" style="flex:1"><option value="">Choose a player\u2026</option></select><button class="btn sm" id="rTest" disabled>Send test</button></div>' : '');
+    if (!info.key) return;
+    $('rPause').onclick = () => api('setPushPaused', S.session, !info.paused).then(i => { showRemind(i); toast(i.paused ? 'Reminders paused' : 'Reminders on'); }).catch(e => toast(e.message, true));
+    api('listPlayers', S.session).then(ps => {
+      const on = ps.filter(p => p.active && p.reminders), w = $('rWho'); if (!w) return;
+      w.innerHTML = on.length ? '<option value="">Choose a player\u2026</option>' + on.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('') : '<option value="">No players signed up yet</option>';
+      w.onchange = () => $('rTest').disabled = !w.value;
+    }).catch(() => {});
+    $('rTest').onclick = () => { const w = $('rWho'), n = w.options[w.selectedIndex].text; $('rTest').disabled = true;
+      api('sendTestPush', S.session, w.value).then(() => toast('Test sent to ' + n)).catch(e => toast(e.message, true)).finally(() => $('rTest').disabled = false); };
+  }
+  api('getPushInfo', S.session).then(showRemind).catch(e => { const b = $('remindBox'); if (b) b.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>'; });
   $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => $('links').textContent = e.message); };
   function showPlayers(ps){
     const act = ps.filter(p => p.active), off = ps.filter(p => !p.active);
-    const row = p => '<div class="li">' + (p.active ? '<input type="checkbox" class="pick" data-pick="' + esc(p.id) + '" aria-label="Select ' + esc(p.name) + '">' : '') + '<span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
+    const row = p => '<div class="li">' + (p.active ? '<input type="checkbox" class="pick" data-pick="' + esc(p.id) + '" aria-label="Select ' + esc(p.name) + '">' : '') + '<span' + (p.active ? '' : ' class="muted"') + '><b style="font-weight:600">' + esc(p.name) + '</b>' + (p.active && p.reminders ? ' <span class="muted" title="Reminders on" style="display:inline-flex;width:13px;vertical-align:-1px">' + ICON.bell + '</span>' : '') + (p.active ? '' : ' <span class="chip neutral" style="margin-left:6px">' + ICON.minus + 'Off</span>') + '</span>'
       + (p.active ? '<button class="btn ghost sm" data-copy="' + esc(p.id) + '">Copy link</button><button class="btn ghost sm" data-reset="' + esc(p.id) + '">Reset link</button><button class="btn ghost sm" data-off="' + esc(p.id) + '">Switch off</button>'
                   : '<button class="btn ghost sm" data-on="' + esc(p.id) + '">Switch on</button>') + '</div>';
     $('links').innerHTML = '<form id="addP" data-savewith="form" data-savename="New player" style="display:flex;gap:8px;margin:6px 0 6px"><input class="field" id="pName" placeholder="New player\u2019s name" style="flex:1" autocomplete="off"><button class="btn sm">Add player</button></form>'

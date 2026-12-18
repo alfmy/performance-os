@@ -37,3 +37,13 @@ The fixed rules (sleep or fatigue 1–2/5, under 6 hours) still apply; the stron
 Note: on 1–5 scales a very consistent player can flag on a one-point change. That is what the method says; watch it in use.
 
 **No advice on screen.** Flags state facts ("Fatigue 2/5 · z −1.3 (usual 3)"); the staff decide what to do.
+
+## 2026-12-18 · v0.7.0 · Phone reminders
+
+**Firebase Cloud Messaging (HTTP v1), sent from Apps Script.** Free, works on Android and iPhone home-screen apps.
+The key stays in Script Properties; the server signs its own short-lived token. Considered: email/WhatsApp nudges (no API without cost), OneSignal (third party holds player devices).
+**Four reminders a day at most**, each sent once: when a questionnaire opens and 30 minutes before it closes,
+and only to players who haven't answered. If both are due at once, only the later one goes.
+**Players opt in themselves** from the finish screen; staff can see who is signed up, pause everything and send a test, but cannot sign a player up.
+Dead phones are removed automatically when Firebase says the address is gone. Up to 4 devices per player.
+Also: renamed a duplicate `num_` helper in Analytics.js (it was overridden by Db.js, which dropped 0-hour sleep from z-scores).
