@@ -145,7 +145,7 @@ function dueReminders_(info, now) {
   const due = [];
   if (info.type !== 'training') return due;
   if (info.wellness === 'open') {
-    if (info.wOpen && now >= info.wOpen) due.push({ key: 'w-open', who: 'wellness', title: 'Morning check-in is open', body: 'Six quick questions, about 30 seconds.' });
+    if (info.wOpen && now >= info.wOpen) due.push({ key: 'w-open', who: 'wellness', title: 'Good morning! Your check-in is open', body: 'Six quick questions, about 30 seconds.' });
     if (info.wClose && now >= hmAdd_(info.wClose, -PUSH_NUDGE_MIN)) due.push({ key: 'w-last', who: 'wellness', title: 'Check-in closes at ' + info.wClose, body: 'You haven\u2019t done today\u2019s check-in yet.' });
   }
   if (info.rpe === 'open') {

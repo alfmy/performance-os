@@ -68,3 +68,11 @@ one-time link to choose their own password (valid 3 days, "Resend" in Staff acce
 It answers the same whether or not the email has access (no fishing for staff addresses), max one email per address per 10 minutes.
 The token is in the # part of the link (never sent to a server log) and only its hash is stored.
 **Players: no passwords and no emails** — their link is their key; staff send it with Share link.
+
+## 2026-12-18 · v0.7.3 · Staff links are shared, not emailed
+
+v0.7.2's emails never arrived. example.com mail is on Microsoft 365 (MX outlook.com); its SPF does not include Google
+and DMARC is p=quarantine, so mail Apps Script sends as owner@example.com is quarantined everywhere, with no error.
+**Decision (Sam, option 1):** the app makes one-time links and the owner shares them like player links:
+invite (3 days) on adding a staff member, **Reset password** per staff member (24 hours), `ownerResetLink` in the editor for the owner.
+"Forgot password?" now tells staff to ask the owner. Considered: club IT adds Google to SPF/DKIM; a mail service (Postmark).
