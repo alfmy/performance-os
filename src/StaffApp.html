@@ -144,7 +144,8 @@ function render(){
     + tabs(d)
     + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
     + kpis(d)
-    + '<section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section></div>'
+    + '<div class="tgrid"><section class="sec" id="attSec"><div class="sec-h"><h2>Needs attention ' + tip('Players whose answers today stand out: unable to train, pain, poor sleep, high fatigue or stress, or a clear drop from their own usual (last 28 days). Most urgent first.') + '</h2></div>' + attention(d) + '</section>'
+    + '<aside class="sec side" id="sideSec">' + sidePanel(d) + '</aside></div></div>'
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
@@ -216,7 +217,7 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</div>';
+    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + tip('Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</div>';
   }
   return '<div class="ctl"><span class="lab">Day</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
@@ -228,35 +229,38 @@ function kpis(d){
   const s = d.summary, rest = d.day.type === 'rest';
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const wMiss = s.wellbeingRequired - s.wellbeingDone, rMiss = s.rpeRequired - s.rpeDone;
-  const k1 = rest ? card('Wellbeing', '<span class="muted" style="font-size:22px">Rest day</span>', 'Not required', 'Wellbeing check-ins completed today.')
+  const k1 = rest ? card('Wellbeing', '<span class="muted k-word">Rest day</span>', 'Not required', 'Wellbeing check-ins completed today.')
     : card('Wellbeing', s.wellbeingDone + '<small> / ' + s.wellbeingRequired + '</small>',
-      '<div class="meter" style="flex:1 0 100%"><i style="width:' + pct(s.wellbeingDone, s.wellbeingRequired) + '%"></i></div>'
-      + (wMiss ? '<button class="link" data-goto="missingW">' + wMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
-      'Morning wellbeing questionnaires completed, out of active players.', 'doneW');
+      (wMiss ? '<button class="link" data-goto="missingW">' + wMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
+      'Morning wellbeing questionnaires completed, out of active players.', 'doneW', pct(s.wellbeingDone, s.wellbeingRequired));
   let k2;
-  if (rest) k2 = card('RPE', '<span class="muted" style="font-size:22px">Rest day</span>', 'Not required', 'Post-training RPE received.');
-  else if (!d.rpeExpected) k2 = card('RPE', '<span class="muted" style="font-size:22px">Not released</span>',
-    d.isToday ? '<button class="btn sm" data-rpe="open">Release RPE</button>' : 'Not collected this day', 'Players only see the RPE question after you release it.');
+  if (rest) k2 = card('RPE', '<span class="muted k-word">Rest day</span>', 'Not required', 'Post-training RPE received.');
+  else if (!d.rpeExpected) k2 = card('RPE', '<span class="muted k-word">Not released</span>',
+    d.isToday ? (d.day.next && d.day.next.action === 'open' ? 'Opens at <b class="num">' + esc(d.day.next.at) + '</b>' : 'Release it after training') : 'Not collected this day', 'Players only see the RPE question after you release it.');
   else k2 = card('RPE', s.rpeDone + '<small> / ' + s.rpeRequired + '</small>',
-    '<div class="meter" style="flex:1 0 100%"><i style="width:' + pct(s.rpeDone, s.rpeRequired) + '%"></i></div>'
-    + (rMiss ? '<button class="link" data-goto="missingR">' + rMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
-    'Post-training RPE scores received, out of active players.', 'doneR');
+    (rMiss ? '<button class="link" data-goto="missingR">' + rMiss + ' missing \u2192</button>' : '<span class="chip good">' + ICON.check + 'All in</span>'),
+    'Post-training RPE scores received, out of active players.', 'doneR', pct(s.rpeDone, s.rpeRequired));
   let delta = '';
   if (s.avgRpe != null && s.avgRpe7 != null) {
     const df = Math.round((s.avgRpe - s.avgRpe7) * 10) / 10;
     delta = (df > 0 ? '\u25b2 ' + df + ' above' : df < 0 ? '\u25bc ' + Math.abs(df) + ' below' : 'Same as') + ' 7-day average (' + s.avgRpe7 + ')';
   } else if (s.avgRpe7 != null) delta = '7-day average ' + s.avgRpe7;
-  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted" style="font-size:22px">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
+  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted k-word">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
     'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.', s.avgRpe != null || s.avgRpe7 != null ? 'trends' : '');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
     s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
     'Players whose answers today stand out. See the list below.', s.attention ? 'attention' : '');
-  return '<div class="kpis">' + k1 + k2 + k3 + k4 + '</div>';
+  return '<div class="card kpis">' + k1 + k2 + k3 + k4 + '</div>';
 }
-function card(label, val, sub, help, go){
-  return '<div class="card kpi"><div class="k-lab">' + label + tip(help) + '</div>'
-    + (go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>')
+function card(label, val, sub, help, go, pct){
+  const v = go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>';
+  return '<div class="kpi"><div class="k-lab">' + label + tip(help) + '</div>'
+    + '<div class="k-main">' + (pct != null ? ring(pct) : '') + v + '</div>'
     + '<div class="k-sub">' + sub + '</div></div>';
+}
+function ring(p){
+  const c = 2 * Math.PI * 15, on = Math.max(0, Math.min(100, p));
+  return '<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle cx="18" cy="18" r="15" class="on' + (on >= 100 ? ' full' : '') + '" stroke-dasharray="' + (c * on / 100).toFixed(1) + ' ' + c.toFixed(1) + '"/></svg>';
 }
 
 /* Z-scores: how today compares with the player's own last 28 days. Lower = worse (RPE: higher = harder). */
@@ -291,16 +295,34 @@ function attention(d){
       : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + ' checked in.';
     return '<div class="card empty">' + ICON.check24 + '<span>' + esc(msg) + '</span></div>';
   }
-  return '<div class="att">' + list.map(r => {
+  return '<div class="card att">' + list.map(r => {
     const top = r.flags[0];
-    return '<button type="button" class="card" data-player="' + esc(r.id) + '">'
+    return '<button type="button" class="arow" data-player="' + esc(r.id) + '">'
       + '<div class="who"><span>' + esc(r.name) + '</span>' + sevTag(top.sev, r.flags.some(f => f.code === 'unable') ? 'unable' : top.code) + '</div>'
       // Facts only, no advice: the staff decide what to do.
-      + '<div class="act"><b>' + esc(top.label) + '.</b> ' + esc(top.detail) + '</div>'
+      + '<div class="what"><div class="act"><b>' + esc(top.label) + '.</b> ' + esc(top.detail) + '</div>'
       + (r.flags.length > 1 ? '<div class="why">Also: ' + esc(r.flags.slice(1).map(f => f.label).join(' \u00b7 ')) + '</div>' : '')
-      + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '')
-      + '</button>';
+      + (r.w && r.w.notes ? '<div class="note">\u201c' + esc(r.w.notes) + '\u201d</div>' : '') + '</div>'
+      + '<span class="chev" aria-hidden="true">\u203a</span></button>';
   }).join('') + '</div>';
+}
+
+/* Right-hand column on Today: the latest check-ins as they arrive, and who is still to come. */
+function sidePanel(d){
+  if (d.day.type === 'rest') return '';
+  const dot = r => { const s = !r.flags.length ? 'ok' : r.flags.some(f => f.code === 'unable') ? 'stop' : r.flags[0].sev === 3 ? 'act' : r.attention ? 'rev' : 'ok'; return '<i class="hm ' + s + '">' + (s === 'stop' ? '\u2715' : s === 'act' ? '!' : '') + '</i>'; };
+  const hm = t => t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const done = d.rows.filter(r => r.w).sort((a, b) => (b.w.time || 0) - (a.w.time || 0));
+  const miss = d.rows.filter(r => r.missingW).sort((a, b) => a.name.localeCompare(b.name));
+  const open = wellnessOpen(d);
+  const latest = done.length ? done.slice(0, 8).map(r => '<button type="button" class="srow" data-player="' + esc(r.id) + '">' + dot(r) + '<span class="nm">' + esc(r.name) + '</span><span class="tm num">' + hm(r.w.time) + '</span></button>').join('')
+    + (done.length > 8 ? '<button type="button" class="link small" data-goto="doneW">All ' + done.length + ' check-ins \u2192</button>' : '')
+    : '<p class="muted small" style="margin:2px 0 0">Check-ins appear here as they arrive.</p>';
+  const missing = miss.length ? '<div class="side-h"><h3>' + (open ? 'Still to check in' : 'Didn\u2019t check in') + '</h3><span class="ct num">' + miss.length + '</span></div>'
+    + '<div class="names">' + miss.slice(0, 40).map(r => '<button type="button" data-player="' + esc(r.id) + '">' + esc(r.name) + '</button>').join('') + (miss.length > 40 ? '<span class="muted small">+' + (miss.length - 40) + ' more</span>' : '') + '</div>'
+    + '<button type="button" class="link small" data-goto="missingW">Show in squad \u2192</button>'
+    : '<div class="side-h"><h3>Everyone\u2019s in</h3></div>';
+  return '<div class="card sidecard"><div class="side-h"><h3>Latest check-ins</h3></div>' + latest + '<hr>' + missing + '</div>';
 }
 
 function filters(d){
@@ -1009,6 +1031,7 @@ function bindDash(){
   };
   $('tbl').onkeydown = e => { const tr = e.target.closest('tr[data-player]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openProfile(tr.dataset.player); } };
   $('attSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c && !e.target.closest('.tip')) openProfile(c.dataset.player); };
+  if ($('sideSec')) $('sideSec').onclick = e => { const c = e.target.closest('[data-player]'); if (c) openProfile(c.dataset.player); };
 }
 
 // Refresh today's view every 60s while visible (new check-ins appear without reloading).
