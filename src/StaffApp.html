@@ -485,7 +485,7 @@ const ST_TXT = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'F
 function weekCsv(x){
   // Semicolons and decimal commas: what Excel expects on Dutch computers. Google Sheets reads it too.
   const num = v => v == null ? '' : String(v).replace('.', ',');
-  const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(,\d+)?$/.test(v)) v = "'" + v; // no formulas from free text return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(,\d+)?$/.test(v)) v = "'" + v; /* no formulas from free text */ return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const head = ['Date', 'Player', 'Status', 'Wellness z', 'Sleep quality (1-5)', 'Sleep hours', 'Fatigue (1-5)', 'Stress', 'Pain', 'Pain where', 'Able to train', 'RPE (1-10)', 'Note', 'Why'];
   const lines = [head.join(';')].concat(x.rows.map(r => { const w = r.w || {};
     return [r.date, r.name, ST_TXT[r.status], num(r.z), num(w.sleep), num(w.hours), num(w.fatigue), w.stress || '', w.pain || '', [w.loc1, w.loc2].filter(Boolean).join(' & '), w.ready || '', num(r.rpe), w.notes || '', r.flags.join(', ')].map(cell).join(';'); }));
