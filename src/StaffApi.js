@@ -69,6 +69,8 @@ function setRpeStatus(session, status) {
     writeDay_(date, patch, me.email);
   } finally { lock.releaseLock(); }
   audit_(me.email, { open: 'Released RPE', closed: 'Closed RPE', not_released: 'Reset RPE' }[status], day_());
+  // Tell players straight away rather than at the next 5-minute check. Never block the release on it.
+  if (status === 'open') { try { pushReminders(); } catch (e) { audit_('system', 'Reminder error', String(e.message || e).slice(0, 200)); } }
   return getDashboard(session, day_());
 }
 
@@ -158,7 +160,8 @@ function nextPlayerId_(ps) {
 function listPlayers(session) {
   const me = requireStaff_(session);
   audit_(me.email, 'Viewed player links', '');
-  return players_().map(p => ({ id: p.id, name: p.name, active: p.active, url: p.active ? playerUrl_(p) : '' }));
+  const push = pushCounts_();
+  return players_().map(p => ({ id: p.id, name: p.name, active: p.active, url: p.active ? playerUrl_(p) : '', reminders: push[p.id] || 0 }));
 }
 
 /** Public (staff): add a player with a fresh private link. */

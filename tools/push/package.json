@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Builds docs/push.js: the Firebase messaging client, bundled so the app needs no outside script host.",
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "firebase": "^11.10.0"
+  }
+}
