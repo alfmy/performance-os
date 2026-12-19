@@ -10,10 +10,11 @@ function player_(token) {
   return p;
 }
 
-function state_(p) {
-  const date = day_(), day = dayInfo_(date);
-  const w = wellbeingRows_().some(x => x.id === p.id && x.date === date);
-  const r = rpeRows_().some(x => x.id === p.id && x.date === date);
+function state_(p, pre) {
+  // pre: what a save has already read ({date, day, w, r}), so it needn't read the sheets again.
+  const date = pre ? pre.date : day_(), day = pre ? pre.day : dayInfo_(date);
+  const w = pre && pre.w != null ? pre.w : wellbeingRows_().some(x => x.id === p.id && x.date === date);
+  const r = pre && pre.r != null ? pre.r : rpeRows_().some(x => x.id === p.id && x.date === date);
   const base = { name: p.name, date: date, wellbeingDone: w, rpeDone: r, dayType: day.type, rpeStatus: day.rpe };
   let s;
   if (day.type === 'rest') s = { next: '', kind: 'rest', title: 'Rest day', message: 'No check-in needed today. Recover well.' };
@@ -60,7 +61,7 @@ function submitCheckin(token, d) {
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) throw Error('Lots of check-ins right now. Please tap submit again.');
-  let duplicate = false;
+  let duplicate = false, pre = null;
   try {
     // Answers saved on the phone without signal carry the time they were given (d.at). They count for that
     // time only if it was earlier today and at most 12 hours ago; otherwise the server's own clock decides.
@@ -74,7 +75,9 @@ function submitCheckin(token, d) {
       Object.defineProperty(map, '__now', { value: Utilities.formatDate(now, tz_(), 'HH:mm') });
     }
     const day = dayInfo_(date, map);
+    pre = saved ? null : { date: date, day: day };
     if (d.type === 'wellness') {
+      if (pre) pre.w = true;
       if (wellbeingRows_().some(x => x.id === p.id && x.date === date)) duplicate = true;
       else {
         if (day.type === 'rest') throw Error('Rest day \u2014 no check-in needed today.');
@@ -88,6 +91,7 @@ function submitCheckin(token, d) {
         ]);
       }
     } else {
+      if (pre) pre.r = true;
       if (rpeRows_().some(x => x.id === p.id && x.date === date)) duplicate = true;
       else {
         if (day.type === 'rest' || day.rpe !== 'open') throw Error(day.rpe === 'closed' ? 'RPE is closed for today.' : 'RPE isn\u2019t open yet. It appears after training.');
@@ -101,8 +105,8 @@ function submitCheckin(token, d) {
     lock.releaseLock();
   }
 
-  // Keep the legacy sheet view current, but never let it affect the player's result.
-  if (!duplicate) { try { refreshDashboard_(); } catch (e) { console.error('overview refresh', e); } }
+  // The legacy Overview sheet is rebuilt by the 5-minute trigger, not while the player waits.
+  if (!duplicate) { try { props_().setProperty('overview_dirty', '1'); } catch (e) { console.error('overview mark', e); } }
 
   const label = d.type === 'rpe' ? 'RPE' : 'Wellbeing';
   return {
@@ -110,6 +114,6 @@ function submitCheckin(token, d) {
     duplicate: duplicate,
     message: duplicate ? label + ' was already received \u2014 you\u2019re all set.' : label + ' received.',
     time: Utilities.formatDate(new Date(), tz_(), 'HH:mm'),
-    state: state_(p)
+    state: state_(p, pre)
   };
 }
