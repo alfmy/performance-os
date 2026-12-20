@@ -51,8 +51,8 @@ test('staff setup, login, RPE release/close, rest day', () => {
   assert.equal(g.call('authStatus').setupRequired, true);
   const code = g.props.setupCode;
   assert.ok(code && g.sheets.Settings.data.some(r => r[0] === 'Staff setup code' && r[1] === code));
-  assert.throws(() => g.call('setupOwner', 'WRONG', 'a@b.nl', 'Sam', 'longpassword1'), /doesn.t match/);
-  const s = g.call('setupOwner', code, 'Sam@Example.com', 'Sam', 'longpassword1');
+  assert.throws(() => g.call('setupOwner', 'WRONG', 'a@b.nl', 'Sam Visser', 'longpassword1'), /doesn.t match/);
+  const s = g.call('setupOwner', code, 'Sam@Example.com', 'Sam Visser', 'longpassword1');
   assert.equal(s.user.role, 'owner');
   assert.ok(!g.sheets.Settings.data.some(r => r[0] === 'Staff setup code'), 'setup code removed');
   assert.throws(() => g.call('setupOwner', code, 'x@y.nl', 'X', 'longpassword1'), /already complete/);
@@ -445,8 +445,8 @@ test('staff links: invite sets own password via a one-time link; owner makes res
   const S = staff(g);
   g.props.appUrl = 'https://club.github.io/app/';
   // invite: no password chosen by the owner; the owner gets the link to share
-  let l = g.call('addStaff', S, 'Coach@Club.nl', 'Sam Coach', '');
-  const sam = l.find(u => u.email === 'coach@club.nl');
+  let l = g.call('addStaff', S, 'Coach@example.com', 'Sam Coach', '');
+  const sam = l.find(u => u.email === 'coach@example.com');
   assert.equal(sam.pending, true);
   assert.equal(sam.link.kind, 'invite');
   const link = sam.link.url.match(/^https:\/\/club\.github\.io\/app\/staff\.html#set=([a-f0-9]{64})$/);
@@ -454,26 +454,26 @@ test('staff links: invite sets own password via a one-time link; owner makes res
   assert.ok(!JSON.stringify(g.props).includes(link[1]), 'only a hash of the token is stored');
   assert.equal(g.mails.length, 0, 'the app sends no email');
   assert.ok(!g.call('listStaff', S).some(u => u.link), 'links only come back once, to the owner who made them');
-  assert.throws(() => g.call('staffLogin', 'coach@club.nl', 'anything-long-enough'), /incorrect/);
+  assert.throws(() => g.call('staffLogin', 'coach@example.com', 'anything-long-enough'), /incorrect/);
   assert.equal(g.call('checkPwLink', link[1]).name, 'Sam Coach');
   assert.throws(() => g.call('staffSetPassword', link[1], 'short'), /at least/);
   const r = g.call('staffSetPassword', link[1], 'my-own-password-1');
-  assert.ok(r.session && r.user.email === 'coach@club.nl' && !r.user.pending);
+  assert.ok(r.session && r.user.email === 'coach@example.com' && !r.user.pending);
   assert.throws(() => g.call('staffSetPassword', link[1], 'again-password-1'), /expired or was already used/);
   assert.throws(() => g.call('checkPwLink', link[1]), /expired/);
-  assert.ok(g.call('staffLogin', 'coach@club.nl', 'my-own-password-1').session);
+  assert.ok(g.call('staffLogin', 'coach@example.com', 'my-own-password-1').session);
   // only the owner makes links, never for their own account
-  assert.throws(() => g.call('staffLink', r.session, 'coach@club.nl'), /owner/);
+  assert.throws(() => g.call('staffLink', r.session, 'coach@example.com'), /owner/);
   assert.throws(() => g.call('staffLink', S, 'o@c.nl'), /Change password/);
   // reset: a new link replaces any older one; using it signs other devices out
-  const old = g.call('staffLogin', 'coach@club.nl', 'my-own-password-1').session;
-  const k1 = g.call('staffLink', S, 'coach@club.nl'), k2 = g.call('staffLink', S, 'coach@club.nl');
+  const old = g.call('staffLogin', 'coach@example.com', 'my-own-password-1').session;
+  const k1 = g.call('staffLink', S, 'coach@example.com'), k2 = g.call('staffLink', S, 'coach@example.com');
   assert.equal(k2.kind, 'reset'); assert.equal(k2.hours, 24);
   assert.throws(() => g.call('checkPwLink', k1.url.split('#set=')[1]), /expired/, 'older link stops working');
   g.call('staffSetPassword', k2.url.split('#set=')[1], 'brand-new-password');
   assert.throws(() => g.call('staffMe', old), /AUTH/);
-  assert.throws(() => g.call('staffLogin', 'coach@club.nl', 'my-own-password-1'), /incorrect/);
-  assert.ok(g.call('staffLogin', 'coach@club.nl', 'brand-new-password').session);
+  assert.throws(() => g.call('staffLogin', 'coach@example.com', 'my-own-password-1'), /incorrect/);
+  assert.ok(g.call('staffLogin', 'coach@example.com', 'brand-new-password').session);
   // owner locked out: link from the editor
   const ou = g.call('ownerResetLink');
   g.call('staffSetPassword', ou.split('#set=')[1], 'owner-new-password');
@@ -483,8 +483,8 @@ test('staff links: invite sets own password via a one-time link; owner makes res
   assert.throws(() => g.call('checkPwLink', '<script>'), /expired/);
   // the old way (owner sets a temporary password) still works
   const S2 = g.call('staffLogin', 'o@c.nl', 'owner-new-password').session;
-  l = g.call('addStaff', S2, 'phys@club.nl', 'Physio', 'temporary-pass-1');
-  assert.equal(l.find(u => u.email === 'phys@club.nl').pending, false);
+  l = g.call('addStaff', S2, 'phys@example.com', 'Physio', 'temporary-pass-1');
+  assert.equal(l.find(u => u.email === 'phys@example.com').pending, false);
   assert.equal(g.mails.length, 0);
 });
 

@@ -61,7 +61,7 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   await sp.goto('http://localhost:8765/staff.html');
   await sp.waitForSelector('#code', { timeout: 8000 });
   await sp.screenshot({ path: path.join(OUT, 'web-00-setup.png') });
-  await sp.fill('#code', g.props.setupCode); await sp.fill('#nm', 'Sam'); await sp.fill('#em', 'sam@example.com'); await sp.fill('#pw', 'demo-password-1');
+  await sp.fill('#code', g.props.setupCode); await sp.fill('#nm', 'Sam Visser'); await sp.fill('#em', 'sam@example.com'); await sp.fill('#pw', 'demo-password-1');
   await sp.click('#lb');
   await sp.waitForSelector('.kpis', { timeout: 8000 });
   await sp.click('#planBtn');

@@ -60,7 +60,7 @@ const SHIM = `window.google={script:{run:(function mk(ok,fail){return new Proxy(
   p = await page({}, desktop);
   await p.waitForSelector('#code');
   await shot(p, '03-staff-setup');
-  await p.fill('#code', g.props.setupCode); await p.fill('#nm', 'Sam'); await p.fill('#em', 'sam@example.com'); await p.fill('#pw', 'demo-password-1');
+  await p.fill('#code', g.props.setupCode); await p.fill('#nm', 'Sam Visser'); await p.fill('#em', 'sam@example.com'); await p.fill('#pw', 'demo-password-1');
   await p.click('#lb');
   await p.waitForSelector('.kpis', { timeout: 8000 });
   await p.click('[data-rpe="open"]');
