@@ -65,12 +65,13 @@ label.lbl{display:block;font-weight:600;font-size:calc(13*var(--u));margin:14px 
 [data-tip]{position:relative}
 .qh{cursor:help;border-radius:4px;display:inline-flex;align-items:center;gap:5px}
 .qh:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.qq{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:var(--hover);color:var(--muted);font:700 calc(10*var(--u))/1 var(--font);font-style:normal;letter-spacing:0;text-transform:none;opacity:0;transition:opacity .15s;flex:none}
-.qh:hover .qq,.qh:focus-visible .qq,.qh.on .qq{opacity:1}
-.qh.on .qq{background:var(--text);color:#fff}
-h2 .qq{width:18px;height:18px;font-size:calc(11*var(--u))}
-@media (hover:none){.qq{opacity:.75}}
-.helpbox{position:fixed;left:0;top:0;z-index:90;max-width:260px;background:#1d1d1f;color:#fff;font:450 calc(12.5*var(--u))/1.4 var(--font);letter-spacing:0;text-transform:none;padding:8px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none;animation:fadein .12s ease-out}
+.qq{display:inline-grid;place-items:center;width:15px;height:15px;color:var(--faint);font-style:normal;flex:none;transition:color .12s}
+.qq svg{width:100%;height:100%}
+.qh:hover .qq,.qh:focus-visible .qq,.qh.on .qq{color:var(--brand2)}
+h2 .qq{width:17px;height:17px}
+.helpbox{position:fixed;left:0;top:0;z-index:90;max-width:300px;display:grid;gap:3px;background:var(--card);color:var(--text);border:1px solid var(--line);font:450 calc(13*var(--u))/1.45 var(--font);letter-spacing:0;text-transform:none;padding:12px 14px;border-radius:14px;box-shadow:0 2px 6px rgba(0,0,0,.06),0 14px 36px -10px rgba(0,0,0,.24);pointer-events:none;transform-origin:top left;animation:helpin .14s cubic-bezier(.2,.8,.2,1)}
+.helpbox b{font-weight:650;font-size:calc(13.5*var(--u))}.helpbox span{color:var(--muted)}
+@keyframes helpin{from{opacity:0;transform:scale(.96) translateY(-2px)}}
 [data-tip].tip-right:hover::after,[data-tip].tip-right:focus-visible::after,[data-tip].tip-right.show-tip::after{left:auto;right:-6px;transform:none}
 [data-tip].tip-left:hover::after,[data-tip].tip-left:focus-visible::after,[data-tip].tip-left.show-tip::after{left:-6px;transform:none}
 

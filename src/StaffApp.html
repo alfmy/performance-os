@@ -53,21 +53,22 @@ const fmtDay = (d, opts) => { const [y,m,dd] = d.split('-').map(Number); return 
 const shortDay = d => fmtDay(d, {weekday:'short', day:'numeric', month:'short'});
 function addDays(d, n){ const [y,m,dd] = d.split('-').map(Number); return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10); }
 // Quiet help: plain label; a small "?" fades in on hover (always shown faintly on touch). Floating UI places the bubble.
-const qtip = (label, t) => '<span class="qh" tabindex="0" role="button" data-help="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '<i class="qq" aria-hidden="true">?</i></span>';
+const qtip = (label, t) => '<span class="qh" tabindex="0" role="button" data-title="' + esc(String(label).replace(/<[^>]*>/g, '')) + '" data-help="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '<i class="qq" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r=".95" fill="currentColor"/></svg></i></span>';
 
 // Help bubbles: hover or keyboard focus on desktop, tap on phones. Sort buttons keep sorting on tap.
 const helpBox = (() => { const b = document.createElement('div'); b.className = 'helpbox'; b.setAttribute('role', 'tooltip'); b.hidden = true; document.body.appendChild(b); return b; })();
 let helpRef = null, helpBy = '';
 function showHelp(el, by){
   if (!el || !el.dataset.help) return;
-  helpRef = el; helpBy = by || 'hover'; helpBox.textContent = el.dataset.help; helpBox.hidden = false; el.classList.add('on');
+  helpRef = el; helpBy = by || 'hover'; helpBox.innerHTML = (el.dataset.title ? '<b>' + esc(el.dataset.title) + '</b>' : '') + '<span>' + esc(el.dataset.help) + '</span>'; helpBox.hidden = false; el.classList.add('on');
   const F = window.FloatingUIDOM;
   if (!F) { const r = el.getBoundingClientRect(); helpBox.style.left = Math.max(8, Math.min(r.left, innerWidth - helpBox.offsetWidth - 8)) + 'px'; helpBox.style.top = (r.bottom + 8) + 'px'; return; }
-  F.computePosition(el, helpBox, { strategy: 'fixed', placement: 'top', middleware: [F.offset(8), F.flip({ padding: 8 }), F.shift({ padding: 8 })] })
+  F.computePosition(el, helpBox, { strategy: 'fixed', placement: 'bottom-start', middleware: [F.offset(8), F.flip({ padding: 8 }), F.shift({ padding: 8 })] })
     .then(({ x, y }) => { if (helpRef === el) { helpBox.style.left = x + 'px'; helpBox.style.top = y + 'px'; } });
 }
 function hideHelp(){ if (helpRef) helpRef.classList.remove('on'); helpRef = null; helpBox.hidden = true; }
-document.addEventListener('mouseover', e => { if (!matchMedia('(hover:hover)').matches) return; const t = e.target.closest('.qh'); if (t && t !== helpRef) showHelp(t); else if (!t && helpRef && helpBy === 'hover') hideHelp(); });
+let helpTimer = 0;
+document.addEventListener('mouseover', e => { if (!matchMedia('(hover:hover)').matches) return; const t = e.target.closest('.qh'); clearTimeout(helpTimer); if (t && t !== helpRef) helpTimer = setTimeout(() => showHelp(t), 350); else if (!t && helpRef && helpBy === 'hover') hideHelp(); });
 document.addEventListener('focusin', e => { const t = e.target.closest('.qh'); if (t) showHelp(t); });
 document.addEventListener('focusout', e => { if (e.target.closest('.qh')) hideHelp(); });
 document.addEventListener('scroll', hideHelp, true);
@@ -341,10 +342,10 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</span>' + pill + hint + btn + '</div>';
+    rpeCtl = '<div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + '</div>';
   } else rpeCtl = '<div class="ctl"><span class="lab">RPE</span><span class="chip neutral">' + ICON.minus + 'Not on rest days</span></div>';
   // Day sits at the right-hand end so the Training / Rest switch never moves when the RPE part changes.
-  return rpeCtl + '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('Day', 'Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</span><div class="seg" role="group" aria-label="Day type">'
+  return rpeCtl + '<span class="cdiv"></span><div class="ctl"><span class="lab">Day</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
     + '<button type="button" data-day="rest" aria-pressed="' + (d.day.type === 'rest') + '" ' + dis + '>Rest</button></div>'
     + '</div>';
