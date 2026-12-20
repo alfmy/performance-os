@@ -272,7 +272,7 @@ $('send').onclick = () => {
   setBusy(true);
   const label = type === 'rpe' ? 'RPE' : 'Wellbeing';
   google.script.run
-    .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : label + ' received at ' + res.time); })
+    .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : res.late ? label + ' received at ' + res.time + ', after the ' + res.deadline + ' deadline' : label + ' received at ' + res.time); })
     .withFailureHandler(err => {
       // No connection (or it hung): keep it on the phone; it sends itself, and a copy that did arrive is not saved twice.
       if (OFFLINE.test(clean(err && err.message))) { setBusy(false); return queueAnswer(d, label); }
@@ -347,7 +347,7 @@ function flush(){
   run('submitCheckin', token, Object.assign({}, x.d, { at: x.at })).then(res => {
     drop(); flushing = false;
     state = res.state; if (!busy) render();
-    toast(x.label + ' sent');
+    toast(res.late ? x.label + ' sent, after the ' + res.deadline + ' deadline' : x.label + ' sent');
     flush();
   }).catch(e => {
     flushing = false;

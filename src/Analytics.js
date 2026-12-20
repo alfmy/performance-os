@@ -105,7 +105,7 @@ function assess_(w, rpe, base, painDays) {
 
 function publicWellbeing_(w) {
   if (!w) return null;
-  return { sleep: w.sleep, hours: w.hours, stress: w.stress, pain: w.pain, loc1: w.loc1, loc2: w.loc2, fatigue: w.fatigue, ready: w.ready, notes: w.notes, time: w.time };
+  return { sleep: w.sleep, hours: w.hours, stress: w.stress, pain: w.pain, loc1: w.loc1, loc2: w.loc2, fatigue: w.fatigue, ready: w.ready, notes: w.notes, time: w.time, late: !!w.late };
 }
 
 /** Squad picture for one date. */
@@ -125,6 +125,7 @@ function buildDay_(date, players, W, R, days) {
       w: publicWellbeing_(w), rpe: rpe,
       flags: flags, score: score, attention: score >= 2,
       missingW: day.type === 'training' && !w,
+      lateW: !!(w && w.late), lateR: !!(r && r.late),
       missingR: rpeExpected && rpe === null,
       usual: { sleep: round1_(base.sleep), fatigue: round1_(base.fatigue), hours: round1_(base.hours), rpe: round1_(base.rpe) },
       z: zScores_(w, rpe, base)
@@ -137,6 +138,7 @@ function buildDay_(date, players, W, R, days) {
     summary: {
       active: players.length,
       wellbeingDone: wDone,
+      late: rows.filter(r => r.lateW || r.lateR).length,
       wellbeingRequired: day.type === 'training' ? players.length : 0,
       rpeDone: rpes.length,
       rpeRequired: rpeExpected ? players.length : 0,
@@ -189,7 +191,7 @@ function buildProfile_(p, endDate, W, R, days) {
   for (let i = 55; i >= 0; i--) {
     const d = addDays_(endDate, -i), w = W.get(d + '|' + p.id) || null, r = R.get(d + '|' + p.id);
     const base = baseline_(p.id, d, W, R, 28);
-    series.push({ date: d, type: dayInfo_(d, days).type, w: publicWellbeing_(w), rpe: r ? r.rpe : null, flags: assess_(w, r ? r.rpe : null, base, painStreak_(p.id, d, W)), z: zScores_(w, r ? r.rpe : null, base) });
+    series.push({ date: d, type: dayInfo_(d, days).type, w: publicWellbeing_(w), rpe: r ? r.rpe : null, rpeLate: !!(r && r.late), flags: assess_(w, r ? r.rpe : null, base, painStreak_(p.id, d, W)), z: zScores_(w, r ? r.rpe : null, base) });
   }
   const periods = {};
   [7, 14, 28].forEach(n => {
