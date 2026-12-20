@@ -215,10 +215,12 @@ function summaryLine(d){
   const parts = [];
   const missing = s.wellbeingRequired - s.wellbeingDone;
   const dy = d.day, win = d.isToday && (dy.wOpen || dy.wClose) && dy.rpe === 'not_released'
-    ? (dy.wellness === 'not_open' ? 'Check-in opens at ' + dy.wOpen : dy.wellness === 'open' ? (dy.wClose ? 'Check-in open until ' + dy.wClose : 'Check-in open') : 'Check-in closed at ' + dy.wClose) : '';
+    ? (dy.wellness === 'not_open' ? 'Check-in opens at ' + dy.wOpen : dy.wellness === 'open' ? (dy.wClose ? 'Check-in open until ' + dy.wClose : 'Check-in open') : 'Check-in closed at ' + dy.wClose + (dy.wLate ? ' (late answers until ' + dy.wLateUntil + ')' : '')) : '';
   if (win) parts.push(win);
+  if (d.isToday && dy.rLate) parts.push('RPE closed at ' + dy.closeAt + ' (late answers until ' + dy.rLateUntil + ')');
   parts.push(missing ? missing + ' still to complete wellbeing' : 'Everyone has completed wellbeing');
   if (s.attention) parts.push(s.attention + ' need' + (s.attention === 1 ? 's' : '') + ' attention');
+  if (s.late) parts.push(s.late + ' answered late');
   return esc(parts.join(' \u00b7 ')) + '.';
 }
 
@@ -299,7 +301,7 @@ function sevTag(sev, code){
   return sev === 3 ? '<span class="chip warn">' + ICON.alert + 'Act now</span>' : '<span class="st rev"><i></i>Review</span>';
 }
 // Whether this player's morning check-in can still come in today.
-function wellnessOpen(d){ return d.isToday && d.day.type === 'training' && d.day.wellness !== 'closed'; }
+function wellnessOpen(d){ return d.isToday && d.day.type === 'training' && (d.day.wellness !== 'closed' || !!d.day.wLate); }
 function attention(d){
   const list = d.rows.filter(r => r.attention).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   if (!list.length) {
@@ -331,7 +333,7 @@ function sidePanel(d){
   const done = d.rows.filter(r => r.w).sort((a, b) => (b.w.time || 0) - (a.w.time || 0));
   const miss = d.rows.filter(r => r.missingW).sort((a, b) => a.name.localeCompare(b.name));
   const open = wellnessOpen(d);
-  const latest = done.length ? done.slice(0, 8).map(r => '<button type="button" class="srow" data-player="' + esc(r.id) + '">' + dot(r) + '<span class="nm">' + esc(r.name) + '</span><span class="tm num">' + hm(r.w.time) + '</span></button>').join('')
+  const latest = done.length ? done.slice(0, 8).map(r => '<button type="button" class="srow" data-player="' + esc(r.id) + '">' + dot(r) + '<span class="nm">' + esc(r.name) + '</span><span class="tm num">' + (r.w.late ? '<span class="late">Late</span> ' : '') + hm(r.w.time) + '</span></button>').join('')
     + (done.length > 8 ? '<button type="button" class="link small" data-goto="doneW">All ' + done.length + ' check-ins \u2192</button>' : '')
     : '<p class="muted small" style="margin:2px 0 0">Check-ins appear here as they arrive.</p>';
   const CAP = 16;
@@ -347,6 +349,7 @@ function filters(d){
   const opts = [['all', 'All', d.rows.length], ['attention', 'Attention', n(r => r.attention)], ['missingW', 'No wellbeing', n(r => r.missingW)]];
   if (d.rpeExpected) opts.push(['missingR', 'No RPE', n(r => r.missingR)]);
   opts.push(['unable', 'Can\u2019t train', n(r => r.w && r.w.ready === 'No')]);
+  if (n(r => r.lateW || r.lateR) || S.filter === 'late') opts.push(['late', 'Late', n(r => r.lateW || r.lateR)]);
   if (S.filter === 'doneW') opts.push(['doneW', 'Checked in', n(r => r.w)]);
   if (S.filter === 'doneR') opts.push(['doneR', 'RPE in', n(r => r.rpe != null)]);
   return '<div class="seg" role="group" aria-label="Filter squad">' + opts.map(o => '<button type="button" data-filter="' + o[0] + '" aria-pressed="' + (S.filter === o[0]) + '">' + o[1] + ' <span class="muted num">' + o[2] + '</span></button>').join('') + '</div>';
@@ -387,6 +390,7 @@ function renderTable(){
       case 'missingW': return r.missingW;
       case 'missingR': return r.missingR;
       case 'unable': return r.w && r.w.ready === 'No';
+      case 'late': return r.lateW || r.lateR;
       case 'doneW': return !!r.w;
       case 'doneR': return r.rpe != null;
     }
@@ -413,7 +417,7 @@ function renderTable(){
     const yn = (v, badWhen, cls) => !w ? '<span class="v none">\u2013</span>' : '<span class="v ' + (v === badWhen ? cls : 'plain') + '">' + esc(v) + '</span>';
     const pain = !w ? '<span class="v none">\u2013</span>' : w.pain === 'Yes' ? '<span class="v low" data-tip="' + esc([w.loc1, w.loc2].filter(Boolean).join(', ')) + '">Yes \u00b7 ' + esc(w.loc1.length > 16 ? w.loc1.slice(0, 15) + '\u2026' : w.loc1) + '</span>' : '<span class="v plain">No</span>';
     return '<tr data-player="' + esc(r.id) + '" tabindex="0">'
-      + '<td class="name">' + esc(r.name) + '<span class="statusm" style="display:none"></span></td>'
+      + '<td class="name">' + esc(r.name) + lateTag(r) + '<span class="statusm" style="display:none"></span></td>'
       + '<td class="statuscell">' + st + '</td>'
       + '<td data-l="Wellness z">' + wz + '</td>'
       + '<td data-l="Sleep">' + (S.zview && w ? zCell(zz.sleep, zi) : scale(w && w.sleep, r.usual.sleep)) + '</td>'
@@ -543,13 +547,15 @@ function weekly(kind, btn){
     .then(() => { btn.disabled = false; btn.textContent = label; });
 }
 const ST_TXT = { stop: 'Can\u2019t train', act: 'Act now', rev: 'Review', ok: 'Fine', miss: 'No answer', rest: 'Rest day' };
+// Sent in the extra time after a deadline. Not a wellbeing flag: a compliance note for staff.
+function lateTag(r){ const t = [r.lateW && 'wellbeing', r.lateR && 'RPE'].filter(Boolean); return t.length ? ' <span class="late" data-tip="' + esc('Sent after the ' + t.join(' and ') + ' deadline') + '">Late</span>' : ''; }
 function weekCsv(x){
   // Semicolons and decimal commas: what Excel expects on Dutch computers. Google Sheets reads it too.
   const num = v => v == null ? '' : String(v).replace('.', ',');
   const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(,\d+)?$/.test(v)) v = "'" + v; /* no formulas from free text */ return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const head = ['Date', 'Player', 'Status', 'Wellness z', 'Sleep quality (1-5)', 'Sleep hours', 'Fatigue (1-5)', 'Stress', 'Pain', 'Pain where', 'Able to train', 'RPE (1-10)', 'Note', 'Why'];
+  const head = ['Date', 'Player', 'Status', 'Late', 'Wellness z', 'Sleep quality (1-5)', 'Sleep hours', 'Fatigue (1-5)', 'Stress', 'Pain', 'Pain where', 'Able to train', 'RPE (1-10)', 'Note', 'Why'];
   const lines = [head.join(';')].concat(x.rows.map(r => { const w = r.w || {};
-    return [r.date, r.name, ST_TXT[r.status], num(r.z), num(w.sleep), num(w.hours), num(w.fatigue), w.stress || '', w.pain || '', [w.loc1, w.loc2].filter(Boolean).join(' & '), w.ready || '', num(r.rpe), w.notes || '', r.flags.join(', ')].map(cell).join(';'); }));
+    return [r.date, r.name, ST_TXT[r.status], (r.late || []).join(' & '), num(r.z), num(w.sleep), num(w.hours), num(w.fatigue), w.stress || '', w.pain || '', [w.loc1, w.loc2].filter(Boolean).join(' & '), w.ready || '', num(r.rpe), w.notes || '', r.flags.join(', ')].map(cell).join(';'); }));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   a.download = (BRAND.short || 'squad') + '-week-' + x.from + '-to-' + x.to + '.csv';
@@ -573,10 +579,13 @@ function weekPrint(x){
     .map(r => '<li><span class="hm ' + r.status + '">' + glyph(r.status) + '</span>' + esc(day(r.date)) + ' \u00b7 ' + esc(ST_TXT[r.status]) + (r.flags.length ? ': ' + esc(r.flags.join(', ')) : '') + '</li>').join('') + '</ul></div>').join('')
     : '<p>Nobody stood out more than once this week.</p>';
   const notes = x.rows.filter(r => r.w && r.w.notes);
+  const lateBy = {}; x.rows.filter(r => r.late && r.late.length).forEach(r => (lateBy[r.id] = lateBy[r.id] || { name: r.name, days: [] }).days.push(day(r.date) + ' (' + r.late.join(' & ') + ')'));
+  const lates = Object.values(lateBy).sort((a, b) => b.days.length - a.days.length || a.name.localeCompare(b.name));
   const html = '<header><div><h1>' + esc(BRAND.club) + ' \u00b7 Weekly report</h1><p>' + esc(fmtDay(x.from, { day: 'numeric', month: 'long' })) + ' \u2013 ' + esc(fmtDay(x.to, { day: 'numeric', month: 'long', year: 'numeric' })) + '</p></div><p class="by">Printed by ' + esc(S.user.name) + '<br>' + esc(new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</p></header>'
     + '<h2>Squad by day</h2>' + squad
     + '<h2>Every player, every day</h2>' + grid
     + '<h2>Players to watch</h2><p class="sub">Can\u2019t train or act now on any day, or review on two or more days.</p>' + watchHtml
+    + '<h2>Late answers</h2>' + (lates.length ? '<p class="sub">Sent after the deadline, in the 30 minutes extra time.</p>' + lates.map(v => '<p class="rn"><b>' + esc(v.name) + '</b> \u00b7 ' + v.days.length + '\u00d7: ' + esc(v.days.join(', ')) + '</p>').join('') : '<p>Nobody answered late this week.</p>')
     + (notes.length ? '<h2>Notes from players</h2>' + notes.map(r => '<p class="rn"><b>' + esc(r.name) + '</b> \u00b7 ' + esc(day(r.date)) + ': ' + esc(r.w.notes) + '</p>').join('') : '')
     + '<p class="foot">Confidential \u00b7 for staff only</p>';
   let el = $('printRep'); if (!el) { el = document.createElement('div'); el.id = 'printRep'; document.body.appendChild(el); }
@@ -613,7 +622,8 @@ function openProfile(id){
   dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody"><div class="card" style="padding:30px;text-align:center"><span class="spinner"></span></div></div>';
   document.body.append(scrim, dr);
   requestAnimationFrame(() => { scrim.classList.add('on'); dr.classList.add('on'); });
-  scrim.onclick = closeOverlay; $('drClose').onclick = closeOverlay; $('drClose').focus();
+  S.fixed = false;
+  scrim.onclick = $('drClose').onclick = () => { closeOverlay(); if (S.fixed) { S.fixed = false; load(); } }; $('drClose').focus();
   api('getPlayerProfile', S.session, id, S.date).then(p => { S.profile = p; renderProfile(); }).catch(e => { if ($('drBody')) $('drBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
 }
 /* Closing a pop-up with unsaved work asks first: Save / Don't save / Keep editing.
@@ -675,11 +685,13 @@ function renderProfile(){
   const today = last.w || last.rpe != null
     ? (last.flags.length ? '<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">' + flagChips(last.flags) + '</div><p style="margin-top:10px" class="muted">' + esc(last.flags.map(f => f.detail).join(' \u00b7 ')) + '</p>' : '<span class="chip good">' + ICON.check + 'No flags</span>')
     : '<span class="chip neutral">' + ICON.minus + (last.type === 'rest' ? 'Rest day' : 'No check-in') + '</span>';
+  const canFix = S.user.role === 'owner' || S.user.role === 'admin';
   const entries = ser.slice().reverse().filter(x => x.w || x.rpe != null).map(x => {
     const w = x.w;
-    return '<div class="row"><div><b>' + esc(shortDay(x.date)) + '</b>' + (x.flags.length ? '<div style="margin-top:4px">' + x.flags.slice(0, 2).map(f => '<span class="chip ' + SEV[f.sev] + '" style="margin:2px 2px 0 0">' + SEV_ICON[f.sev] + esc(f.label.split(' \u2014 ')[0]) + '</span>').join('') + '</div>' : '') + '</div><div>'
+    return '<div class="row"><div><b>' + esc(shortDay(x.date)) + '</b>' + lateTag({ lateW: w && w.late, lateR: x.rpeLate }) + (x.flags.length ? '<div style="margin-top:4px">' + x.flags.slice(0, 2).map(f => '<span class="chip ' + SEV[f.sev] + '" style="margin:2px 2px 0 0">' + SEV_ICON[f.sev] + esc(f.label.split(' \u2014 ')[0]) + '</span>').join('') + '</div>' : '') + '</div><div>'
       + '<div class="vals">' + (w ? '<span>Sleep <b>' + w.sleep + '/5</b></span><span>Hours <b>' + w.hours + '</b></span><span>Fatigue <b>' + w.fatigue + '/5</b></span><span>Stress <b>' + esc(w.stress) + '</b></span><span>Pain <b>' + esc(w.pain === 'Yes' ? [w.loc1, w.loc2].filter(Boolean).join(', ') : 'No') + '</b></span><span>Train <b>' + esc(w.ready) + '</b></span>' : '<span>No wellbeing</span>')
-      + (x.rpe != null ? '<span>RPE <b>' + x.rpe + '</b></span>' : '') + '</div>'
+      + (x.rpe != null ? '<span>RPE <b>' + x.rpe + '</b>' + (canFix ? ' <button type="button" class="link small fix" data-fix-rpe="' + x.date + '">Change</button>' : '') + '</span>' : '') + '</div>'
+      + (canFix && w && x.date === S.data.today && wellnessOpen(Object.assign({}, S.data, { isToday: true })) ? '<button type="button" class="link small fix" data-redo="1">Let them redo the check-in</button>' : '')
       + (w && w.notes ? '<div class="note">\u201c' + esc(w.notes) + '\u201d</div>' : '') + '</div></div>';
   }).join('');
   const lz = last.z, zi = { n: lz.n, min: lz.min };
@@ -709,6 +721,23 @@ function renderProfile(){
     + '<h2>Check-ins</h2><div class="card entries">' + (entries || '<div class="row muted">No check-ins in this period.</div>') + '</div>'
     + '<button class="btn secondary" id="copyLink" style="align-self:flex-start">Copy player\u2019s check-in link</button>';
   $('drBody').querySelectorAll('[data-prange]').forEach(b => b.onclick = () => { S.profileRange = Number(b.dataset.prange); renderProfile(); });
+  // Corrections (owner and admins): a wrong tap on RPE, or a check-in they want to redo.
+  $('drBody').querySelectorAll('[data-fix-rpe]').forEach(b => b.onclick = () => {
+    const date = b.dataset.fixRpe, span = b.parentNode;
+    span.innerHTML = 'RPE <span class="rpefix">' + [1,2,3,4,5,6,7,8,9,10].map(n => '<button type="button" data-n="' + n + '">' + n + '</button>').join('') + '</span>';
+    span.querySelectorAll('[data-n]').forEach(nb => nb.onclick = () => {
+      span.querySelectorAll('button').forEach(x => x.disabled = true); nb.classList.add('on');
+      api('correctRpe', S.session, p.id, date, Number(nb.dataset.n)).then(np => { S.profile = np; S.fixed = true; renderProfile(); toast('RPE changed to ' + nb.dataset.n); })
+        .catch(e => { renderProfile(); toast(e.message, true); });
+    });
+  });
+  const redo = $('drBody').querySelector('[data-redo]');
+  if (redo) redo.onclick = () => {
+    if (!confirm('Clear ' + p.name + '\u2019s check-in for today so they can fill it in again? The old answers are kept in the Audit log.')) return;
+    redo.disabled = true;
+    api('redoWellbeing', S.session, p.id).then(np => { S.profile = np; S.fixed = true; renderProfile(); toast('Cleared. ' + p.name.split(' ')[0] + ' can fill it in again.'); })
+      .catch(e => { redo.disabled = false; toast(e.message, true); });
+  };
   $('copyLink').onclick = () => api('getPlayerLinks', S.session).then(ls => { const l = ls.find(x => x.id === p.id); if (l) copy(l.url, 'Link copied for ' + l.name); });
 }
 

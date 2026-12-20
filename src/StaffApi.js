@@ -46,6 +46,7 @@ function exportWeek(session, date) {
     v.rows.forEach(r => {
       if (!r.w && r.rpe === null && (!r.missingW || type === 'rest')) return; // a day off: nothing to report
       out.rows.push({ date: d, id: r.id, name: r.name, w: r.w, rpe: r.rpe, z: r.z.total, missing: !r.w && r.missingW,
+        late: [r.lateW ? 'Wellbeing' : '', r.lateR ? 'RPE' : ''].filter(Boolean),
         status: !r.w && r.rpe === null ? 'miss' : status_(r.flags), flags: r.flags.filter(f => f.sev >= 2 && f.code !== 'unable').map(f => f.label) });
     });
   }
@@ -319,4 +320,48 @@ function getSystemInfo(session) {
     wellbeingRows: Math.max(sheet_(SHEETS.wellbeing).getLastRow() - 1, 0),
     rpeRows: Math.max(sheet_(SHEETS.rpe).getLastRow() - 1, 0)
   };
+}
+
+/* ---------- Corrections (owner and admins) ----------
+   A player tapped the wrong button. Every change is written to the Audit log with the old answer. */
+
+/** Public (admin): change a player's RPE for a day. */
+function correctRpe(session, id, date, rpe) {
+  const me = requireStaff_(session, 'admin');
+  date = validDate_(date);
+  if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) throw Error('Choose a score from 1 to 10.');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let old;
+  try {
+    const s = sheet_(SHEETS.rpe), vals = s.getDataRange().getValues();
+    let row = -1;
+    for (let k = vals.length - 1; k > 0; k--) if (String(vals[k][2]) === String(id) && day_(vals[k][1]) === date) { row = k; break; }
+    if (row < 0) throw Error('No RPE from this player on that day.');
+    old = vals[row][3];
+    s.getRange(row + 1, 4).setValue(rpe);
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  audit_(me.email, 'Corrected RPE', id + ' ' + date + ': ' + old + ' \u2192 ' + rpe);
+  try { props_().setProperty('overview_dirty', '1'); } catch (e) {}
+  return getPlayerProfile(session, id, date);
+}
+
+/** Public (admin): clear a player's wellbeing for today so they can fill it in again. The old answer goes to the Audit log. */
+function redoWellbeing(session, id) {
+  const me = requireStaff_(session, 'admin');
+  const date = day_();
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  let old;
+  try {
+    const s = sheet_(SHEETS.wellbeing), vals = s.getDataRange().getValues();
+    let row = -1;
+    for (let k = vals.length - 1; k > 0; k--) if (String(vals[k][2]) === String(id) && day_(vals[k][1]) === date) { row = k; break; }
+    if (row < 0) throw Error('No check-in from this player today.');
+    old = vals[row].map(v => v instanceof Date ? Utilities.formatDate(v, tz_(), 'yyyy-MM-dd HH:mm') : v);
+    s.deleteRow(row + 1);
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  audit_(me.email, 'Cleared wellbeing so the player can redo it', id + ' ' + date + ' old answer: ' + JSON.stringify(old));
+  try { props_().setProperty('overview_dirty', '1'); } catch (e) {}
+  return getPlayerProfile(session, id, date);
 }

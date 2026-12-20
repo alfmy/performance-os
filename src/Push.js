@@ -10,6 +10,7 @@
 const PUSH_HEADERS = ['Player ID', 'Device token', 'Device', 'Added', 'Last sent', 'Last error'];
 const PUSH_MAX_DEVICES = 4;      // per player: phone, tablet, a reinstall...
 const PUSH_NUDGE_MIN = 15;       // minutes before a window closes
+const PUSH_EARLY_MIN = 30;       // extra, earlier nudge for players whose last answer came in late
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
 function pushKey_() {
@@ -145,10 +146,12 @@ function dueReminders_(info, now) {
   const due = [];
   if (info.type !== 'training') return due;
   if (info.wellness === 'open') {
+    if (info.wClose && now >= hmAdd_(info.wClose, -PUSH_EARLY_MIN) && now < hmAdd_(info.wClose, -PUSH_NUDGE_MIN)) due.push({ key: 'w-early', who: 'wellness', only: 'lateW', title: 'Check-in closes at ' + info.wClose, body: 'You haven\u2019t done today\u2019s check-in yet.' });
     if (info.wOpen && now >= info.wOpen) due.push({ key: 'w-open', who: 'wellness', title: 'Good morning! Your check-in is open', body: 'Six quick questions, about 30 seconds.' });
     if (info.wClose && now >= hmAdd_(info.wClose, -PUSH_NUDGE_MIN)) due.push({ key: 'w-last', who: 'wellness', title: 'Check-in closes at ' + info.wClose, body: 'You haven\u2019t done today\u2019s check-in yet.' });
   }
   if (info.rpe === 'open') {
+    if (info.closeAt && now >= hmAdd_(info.closeAt, -PUSH_EARLY_MIN) && now < hmAdd_(info.closeAt, -PUSH_NUDGE_MIN)) due.push({ key: 'r-early', who: 'rpe', only: 'lateR', title: 'RPE closes at ' + info.closeAt, body: 'You haven\u2019t rated today\u2019s session yet.' });
     due.push({ key: 'r-open', who: 'rpe', title: 'How hard was training?', body: 'RPE is open. One tap, from 1 to 10.' });
     if (info.closeAt && now >= hmAdd_(info.closeAt, -PUSH_NUDGE_MIN)) due.push({ key: 'r-last', who: 'rpe', title: 'RPE closes at ' + info.closeAt, body: 'You haven\u2019t rated today\u2019s session yet.' });
   }
@@ -173,14 +176,18 @@ function pushReminders() {
     const due = dueReminders_(info, now).filter(d => !P.getProperty('pushed:' + date + ':' + d.key));
     if (!due.length) return log;
     const active = players_().filter(p => p.active).map(p => p.id);
-    const wDone = new Set(wellbeingRows_().filter(r => r.date === date).map(r => r.id));
-    const rDone = new Set(rpeRows_().filter(r => r.date === date).map(r => r.id));
+    const WR = wellbeingRows_(), RR = rpeRows_();
+    const wDone = new Set(WR.filter(r => r.date === date).map(r => r.id));
+    const rDone = new Set(RR.filter(r => r.date === date).map(r => r.id));
+    // Players whose most recent earlier answer came in after the deadline get the extra, earlier nudge.
+    const lastLate = rows => { const m = {}; rows.filter(r => r.date < date).forEach(r => { if (!m[r.id] || m[r.id].date <= r.date) m[r.id] = r; }); return new Set(Object.keys(m).filter(id => m[id].late)); };
+    const wasLate = { lateW: lastLate(WR), lateR: lastLate(RR) };
     // If two reminders for the same questionnaire are due at once (e.g. the trigger was late), send only the later one.
     const last = {}; due.forEach(d => { last[d.who] = d; });
     due.forEach(d => {
       P.setProperty('pushed:' + date + ':' + d.key, nowHm_());
       if (last[d.who] !== d) return;
-      const ids = active.filter(id => d.who === 'wellness' ? !wDone.has(id) : !rDone.has(id));
+      const ids = active.filter(id => (d.who === 'wellness' ? !wDone.has(id) : !rDone.has(id)) && (!d.only || wasLate[d.only].has(id)));
       const r = ids.length ? sendPush_(ids, { title: d.title, body: d.body, tag: d.who }) : { devices: 0, sent: 0 };
       log.push(d.key + ': ' + r.sent + ' sent to ' + ids.length + ' players' + (r.failed ? ', ' + r.failed + ' failed' : ''));
     });
@@ -255,6 +262,6 @@ function setPushPaused(session, paused) {
 /** After today's times change: reminders whose (new) time is still ahead can go out again today. */
 function rearmReminders_() {
   const date = day_(), info = dayInfo_(date), now = nowHm_(), P = props_();
-  const at = { 'w-open': info.wOpen, 'w-last': info.wClose && hmAdd_(info.wClose, -PUSH_NUDGE_MIN), 'r-open': info.openAt, 'r-last': info.closeAt && hmAdd_(info.closeAt, -PUSH_NUDGE_MIN) };
+  const at = { 'w-open': info.wOpen, 'w-early': info.wClose && hmAdd_(info.wClose, -PUSH_EARLY_MIN), 'w-last': info.wClose && hmAdd_(info.wClose, -PUSH_NUDGE_MIN), 'r-open': info.openAt, 'r-early': info.closeAt && hmAdd_(info.closeAt, -PUSH_EARLY_MIN), 'r-last': info.closeAt && hmAdd_(info.closeAt, -PUSH_NUDGE_MIN) };
   Object.keys(at).forEach(k => { if (at[k] && now < at[k]) P.deleteProperty('pushed:' + date + ':' + k); });
 }

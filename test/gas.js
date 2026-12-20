@@ -21,6 +21,7 @@ class Range {
   getValues() { const out = []; for (let i = 0; i < this.nr; i++) { const row = []; for (let j = 0; j < this.nc; j++) row.push(this.sh.get(this.r + i, this.c + j)); out.push(row); } return out; }
   setValues(v) { v.forEach((row, i) => row.forEach((x, j) => this.sh.set(this.r + i, this.c + j, x))); return this; }
   setValue(x) { this.sh.set(this.r, this.c, x); return this; }
+  getValue() { return this.sh.get(this.r, this.c); }
   setNumberFormat(f) { if (f === '@') for (let i = 0; i < this.nr; i++) this.sh.text.add(this.r + i + ':' + this.c); return this; }
   clearContent() { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) this.sh.set(this.r + i, this.c + j, ''); return this; }
   setBackground() { return this; } setFontColor() { return this; } setFontWeight() { return this; }

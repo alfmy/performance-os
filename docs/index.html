@@ -217,6 +217,16 @@ main{max-width:520px;margin:0 auto;padding:0 16px 120px;position:relative;margin
 .receipt div{display:flex;justify-content:space-between;padding:4px 0}
 .receipt span:first-child{color:var(--muted)}
 .foot{text-align:center;font-size:12px;color:var(--faint);margin-top:22px}
+/* Status screens fill the phone like an app: the card stretches down, the small print sits at the bottom. */
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+main{width:100%;box-sizing:border-box}
+main:has(.state){flex:1;display:flex;flex-direction:column;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+main:has(.state) #view{flex:1;display:flex;flex-direction:column}
+main:has(.state) .state{flex:1;display:flex;flex-direction:column;justify-content:center}
+main:has(.state) .state > .icon{margin-top:auto}
+main:has(.state) .state > .receipt{margin-top:auto}
+main:has(.state) .remind.mini{margin-top:10px}
+main:has(.state) .foot{margin-top:6px}
 .remind{margin-top:12px;padding:16px 18px;display:flex;align-items:center;gap:14px}
 .remind .bell{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--brand-wash);color:var(--brand2)}
 .remind .bell svg{width:20px;height:20px}
@@ -226,6 +236,10 @@ main{max-width:520px;margin:0 auto;padding:0 16px 120px;position:relative;margin
 .remind.on .bell{background:var(--good-wash);color:var(--good-ink)}
 .remind .off{background:none;border:0;color:var(--muted);font-size:13px;text-decoration:underline;padding:4px}
 .remind .btn{padding:10px 16px}
+.remind.mini{background:none;border:0;box-shadow:none;padding:6px 0;justify-content:center;gap:6px;font-size:13px;color:var(--muted)}
+.remind.mini .tog{background:none;border:0;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:6px;padding:6px 8px;cursor:pointer}
+.remind.mini .tog svg{width:14px;height:14px}
+.remind.mini .off{padding:6px 8px}
 </style>
 </head>
 <body>
@@ -419,7 +433,7 @@ $('send').onclick = () => {
   setBusy(true);
   const label = type === 'rpe' ? 'RPE' : 'Wellbeing';
   google.script.run
-    .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : label + ' received at ' + res.time); })
+    .withSuccessHandler(res => { setBusy(false); done(res.state, res.duplicate ? label + ' already received' : res.late ? label + ' received at ' + res.time + ', after the ' + res.deadline + ' deadline' : label + ' received at ' + res.time); })
     .withFailureHandler(err => {
       // No connection (or it hung): keep it on the phone; it sends itself, and a copy that did arrive is not saved twice.
       if (OFFLINE.test(clean(err && err.message))) { setBusy(false); return queueAnswer(d, label); }
@@ -494,7 +508,7 @@ function flush(){
   run('submitCheckin', token, Object.assign({}, x.d, { at: x.at })).then(res => {
     drop(); flushing = false;
     state = res.state; if (!busy) render();
-    toast(x.label + ' sent');
+    toast(res.late ? x.label + ' sent, after the ' + res.deadline + ' deadline' : x.label + ' sent');
     flush();
   }).catch(e => {
     flushing = false;
@@ -516,7 +530,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const canPush = () => !!PUSH && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const deviceName = () => isIOS ? (/iPad/.test(navigator.userAgent) ? 'iPad' : 'iPhone') : /Android/.test(navigator.userAgent) ? 'Android' : 'Computer';
-let pushBusy = false, pushMsg = '';
+let pushBusy = false, pushMsg = '', remindOpen = false;
 let pushMem = '';
 const savedPush = () => { try { return localStorage.getItem('pos_push') || pushMem; } catch (e) { return pushMem; } };
 const setSavedPush = t => { pushMem = t || ''; try { t ? localStorage.setItem('pos_push', t) : localStorage.removeItem('pos_push'); } catch (e) {} };
@@ -537,8 +551,12 @@ function renderRemind(){
   } else if (Notification.permission === 'denied') {
     title = 'Reminders are blocked'; sub = 'Allow notifications for this app in your phone\u2019s settings, then come back here.';
   } else if (Notification.permission === 'granted' && savedPush()) {
-    on = true; icon = ICON.check; title = 'Reminders are on'; sub = 'We\u2019ll nudge you when check-in opens and when RPE is ready.';
-    act = '<button type="button" class="off" id="pushOff">Turn off</button>';
+    // Once on, keep it out of the way: a small line at the bottom; tapping it shows "Turn off".
+    el.className = 'remind mini'; el.hidden = false;
+    el.innerHTML = pushBusy ? '<span class="spinner"></span>' : '<button type="button" class="tog" id="remTog" aria-expanded="' + remindOpen + '">' + ICON.bell + 'Reminders on</button>' + (remindOpen ? '<button type="button" class="off" id="pushOff">Turn off</button>' : '');
+    if ($('remTog')) $('remTog').onclick = () => { remindOpen = !remindOpen; renderRemind(); };
+    if ($('pushOff')) $('pushOff').onclick = pushOff;
+    return;
   } else {
     title = 'Get a reminder'; sub = 'A nudge when check-in opens and when RPE is ready. Nothing else.';
     act = '<button type="button" class="btn" id="pushOn">Turn on</button>';
@@ -569,7 +587,7 @@ function pushOff(){
   const t = savedPush(); pushBusy = true; renderRemind();
   run('removePushToken', token, t).catch(() => {})
     .then(() => loadPush().then(P => P.remove(PUSH)).catch(() => {}))
-    .then(() => { setSavedPush(''); pushBusy = false; pushMsg = ''; renderRemind(); toast('Reminders are off'); });
+    .then(() => { setSavedPush(''); pushBusy = false; pushMsg = ''; renderRemind(); remindOpen = false; toast('Reminders are off'); });
 }
 // Phones sometimes renew their push address: quietly keep the server up to date.
 function refreshPush(){

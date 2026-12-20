@@ -93,7 +93,7 @@ test('staff setup, login, RPE release/close, rest day', () => {
 test('authorisation: no session / player token / tampered session is refused everywhere', () => {
   const { g, tok } = env();
   g.call('setupOwner', g.call('authStatus') && g.props.setupCode, 'o@c.nl', 'O', 'longpassword1');
-  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone'];
+  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing'];
   for (const f of fns) for (const bad of [undefined, '', tok(1), 'a'.repeat(64)]) assert.throws(() => g.call(f, bad, 'x'), /AUTH/, f);
 });
 
@@ -163,7 +163,7 @@ test('planning: scheduled RPE opens and closes by itself, manual overrides win',
     assert.deepEqual(d.day.next, { action: 'open', at: '12:30' });
   });
   withNow(g, '12:31', () => assert.equal(g.call('checkinState', tok(1)).next, 'rpe'));
-  withNow(g, '18:00', () => assert.equal(g.call('checkinState', tok(1)).kind, 'done'));
+  withNow(g, '18:30', () => assert.equal(g.call('checkinState', tok(1)).kind, 'done')); // 18:00 close + 30 min extra time
   // manual close before schedule closes it
   withNow(g, '13:00', () => { g.call('setRpeStatus', S, 'closed'); assert.equal(g.call('checkinState', tok(2)).kind, 'done'); });
   // reopen after the scheduled close keeps it open
@@ -295,7 +295,7 @@ test('planning: wellness opens and closes at planned times; RPE still ends it; s
     // the finish screen tells the player when the next step comes
     assert.match(g.call('checkinState', tok(1)).message, /opens here at 12:30/);
   });
-  withNow(g, '10:30', () => {
+  withNow(g, '11:00', () => { // 10:30 close + 30 min extra time
     const st = g.call('checkinState', tok(2));
     assert.equal(st.next, ''); assert.match(st.title, /closed/);
     assert.throws(() => g.call('submitCheckin', tok(2), W), /closed/);
@@ -585,4 +585,132 @@ test('a save answers with the same state a fresh read gives, and leaves the Over
   assert.deepEqual(r3.state, g.call('checkinState', tok(4)));
   g.call('pushReminders');
   assert.equal(g.props.overview_dirty, undefined, 'trigger rebuilt the Overview');
+});
+
+test('30 minutes extra after a scheduled close; reminder still 15 minutes before; none after a manual close', () => {
+  const { g, tok } = env();
+  const s = staff(g);
+  g.call('savePlanDay', s, TODAY, { type: 'training', wOpen: '08:00', wClose: '09:30', openAt: '12:00', closeAt: '13:00' });
+  // reminder: still due 15 minutes before the official close
+  withNow(g, '09:15', () => assert.ok(g.call('dueReminders_', g.call('dayInfo_', TODAY), '09:15').some(d => d.key === 'w-last')));
+  withNow(g, '09:45', () => {
+    const st = g.call('checkinState', tok(1));
+    assert.equal(st.next, 'wellness');
+    // players aren't told about the extra time: same screen as before the close
+    assert.deepEqual(st, withNow(g, '09:00', () => g.call('checkinState', tok(1))));
+    assert.equal(g.call('submitCheckin', tok(1), Object.assign({}, W)).ok, true);
+  });
+  withNow(g, '10:00', () => {
+    assert.notEqual(g.call('checkinState', tok(2)).next, 'wellness');
+    assert.throws(() => g.call('submitCheckin', tok(2), Object.assign({}, W)), /closed/);
+  });
+  withNow(g, '13:29', () => {
+    const st = g.call('checkinState', tok(1));
+    assert.equal(st.next, 'rpe'); assert.doesNotMatch(JSON.stringify(st), /13:30|late|until/i);
+    assert.equal(g.call('submitCheckin', tok(1), { type: 'rpe', rpe: 6 }).ok, true);
+    assert.equal(g.call('getDashboard', s, TODAY).day.rLate, true);
+  });
+  withNow(g, '13:30', () => assert.throws(() => g.call('submitCheckin', tok(2), { type: 'rpe', rpe: 6 }), /closed/));
+  // staff close RPE by hand: closed at once, no extra time
+  withNow(g, '12:30', () => {
+    g.call('setRpeStatus', s, 'closed');
+    assert.equal(g.call('dayInfo_', TODAY).rLate, false);
+    assert.throws(() => g.call('submitCheckin', tok(3), { type: 'rpe', rpe: 5 }), /closed/);
+  });
+});
+
+test('corrections: admins change an RPE or let a player redo wellbeing; staff can\'t; old answers kept in the Audit log', () => {
+  const { g, tok } = env();
+  const O = staff(g);
+  g.call('addStaff', O, 'coach@c.nl', 'Coach', 'coachpassword');
+  const C = g.call('staffLogin', 'coach@c.nl', 'coachpassword').session;
+  const id = g.sheets.Players.data[5][0];
+  g.call('submitCheckin', tok(5), Object.assign({}, W, { sleep: 2 }));
+  g.call('setRpeStatus', O, 'open');
+  g.call('submitCheckin', tok(5), { type: 'rpe', rpe: 9 });
+  // a plain staff member may not
+  assert.throws(() => g.call('correctRpe', C, id, TODAY, 4), /owner or an admin/);
+  assert.throws(() => g.call('redoWellbeing', C, id), /owner or an admin/);
+  // owner (or admin) may
+  assert.throws(() => g.call('correctRpe', O, id, TODAY, 11), /1 to 10/);
+  const pr = g.call('correctRpe', O, id, TODAY, 4);
+  assert.equal(pr.series[pr.series.length - 1].rpe, 4);
+  assert.equal(g.sheets.RPE.data.filter(r => String(r[2]) === id && g.call('day_', r[1]) === TODAY).length, 1, 'changed in place, no extra row');
+  const audit = () => g.sheets.Audit.data.map(r => r.join(' | ')).join('\n');
+  assert.match(audit(), /Corrected RPE.*9 \u2192 4/);
+  g.call('setStaffRole', O, 'coach@c.nl', 'admin');
+  const before = g.sheets.Wellbeing.getLastRow();
+  g.call('redoWellbeing', C, id);
+  assert.equal(g.sheets.Wellbeing.getLastRow(), before - 1);
+  assert.match(audit(), /Cleared wellbeing.*old answer/);
+  assert.throws(() => g.call('redoWellbeing', C, id), /No check-in/);
+  // the player can answer again (while it's open)
+  g.call('setRpeStatus', O, 'not_released');
+  assert.equal(g.call('checkinState', tok(5)).next, 'wellness');
+  assert.equal(g.call('submitCheckin', tok(5), Object.assign({}, W)).duplicate, false);
+});
+
+test('late answers: marked Late for staff, player told after sending, extra 30-minute nudge next time', () => {
+  const crypto = require('crypto');
+  const { g, tok } = env();
+  const S = staff(g);
+  const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  g.props.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: 'gae-test', client_email: 's@gae-test.iam.gserviceaccount.com', private_key: pem });
+  const dev = i => 'fcm-device-token-' + i + ':APA91b' + 'x'.repeat(40);
+  [1, 2].forEach(i => g.call('savePushToken', tok(i), dev(i), 'iPhone'));
+  const id = i => String(g.sheets.Players.data[i][0]);
+  // player 1's last check-in (an earlier day) came in late
+  const rows = g.sheets.Wellbeing.data.map((r, k) => ({ r, k })).filter(x => x.k > 0 && String(x.r[2]) === id(1));
+  rows[rows.length - 1].r[12] = 'Late';
+  g.call('savePlanDay', S, TODAY, { type: 'training', wOpen: '07:00', wClose: '10:30', openAt: '12:00', closeAt: '13:00' });
+  const fcm = () => g.net.log.filter(x => /fcm/.test(x.url) && !JSON.parse(x.o.payload).validate_only).map(x => JSON.parse(x.o.payload).message);
+  withNow(g, '07:00', () => g.call('pushReminders'));
+  let b = fcm().length;
+  withNow(g, '10:01', () => { const log = g.call('pushReminders'); assert.match(log[0], /w-early: 1 sent to 1 players/); });
+  assert.deepEqual(fcm().slice(b).map(m => m.token), [dev(1)], 'only the player who was late last time');
+  b = fcm().length;
+  withNow(g, '10:16', () => g.call('pushReminders'));
+  assert.deepEqual(fcm().slice(b).map(m => m.token).sort(), [dev(1), dev(2)].sort(), 'everyone still out gets the usual 15-minute one');
+  // answers in the extra time are marked Late; the player is told after sending
+  withNow(g, '10:45', () => {
+    const r = g.call('submitCheckin', tok(2), Object.assign({}, W));
+    assert.equal(r.late, true); assert.equal(r.deadline, '10:30');
+    assert.equal(g.call('submitCheckin', tok(3), Object.assign({}, W)).late, true);
+  });
+  withNow(g, '10:20', () => assert.equal(g.call('submitCheckin', tok(4), Object.assign({}, W)).late, false));
+  assert.equal(g.sheets.Wellbeing.data[0][12], 'Late', 'header added');
+  const d = g.call('getDashboard', S, TODAY);
+  assert.equal(d.rows.find(r => r.id === id(2)).lateW, true);
+  assert.equal(d.rows.find(r => r.id === id(4)).lateW, false);
+  assert.equal(d.summary.late, 2);
+  assert.ok(!d.rows.find(r => r.id === id(2)).flags.some(f => /late/i.test(f.label)), 'late is not a wellbeing flag');
+  assert.deepEqual(g.call('exportWeek', S, TODAY).rows.find(r => r.id === id(2) && r.date === TODAY).late, ['Wellbeing']);
+  // RPE in the extra time is marked too
+  withNow(g, '13:10', () => assert.equal(g.call('submitCheckin', tok(2), { type: 'rpe', rpe: 5 }).late, true));
+  assert.equal(g.call('getDashboard', S, TODAY).rows.find(r => r.id === id(2)).lateR, true);
+});
+
+test('extra nudge resets once the player is on time again; players cannot change their own answers', () => {
+  const crypto = require('crypto');
+  const { g, tok } = env();
+  const S = staff(g);
+  const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  g.props.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: 'gae-test', client_email: 's@gae-test.iam.gserviceaccount.com', private_key: pem });
+  g.call('savePushToken', tok(1), 'fcm-device-token-1:APA91b' + 'x'.repeat(40), 'iPhone');
+  const id = String(g.sheets.Players.data[1][0]);
+  // late two check-ins ago, on time on the latest one
+  const rows = g.sheets.Wellbeing.data.filter((r, k) => k > 0 && String(r[2]) === id);
+  rows[rows.length - 2][12] = 'Late';
+  g.call('savePlanDay', S, TODAY, { type: 'training', wOpen: '07:00', wClose: '10:30', openAt: '12:00', closeAt: '13:00' });
+  withNow(g, '07:00', () => g.call('pushReminders'));
+  withNow(g, '10:01', () => { const l = g.call('pushReminders'); assert.ok(!l.length || /w-early: 0 sent to 0/.test(l[0]), l.join()); });
+  withNow(g, '10:16', () => assert.match(g.call('pushReminders').join(), /1 sent/));
+  // a player sending again cannot overwrite what they sent
+  withNow(g, '09:00', () => {
+    g.call('submitCheckin', tok(5), Object.assign({}, W, { sleep: 2 }));
+    const again = g.call('submitCheckin', tok(5), Object.assign({}, W, { sleep: 5 }));
+    assert.equal(again.duplicate, true);
+  });
+  const mine = g.sheets.Wellbeing.data.filter(r => String(r[2]) === String(g.sheets.Players.data[5][0]) && g.call('day_', r[1]) === TODAY);
+  assert.equal(mine.length, 1); assert.equal(mine[0][3], 2);
 });

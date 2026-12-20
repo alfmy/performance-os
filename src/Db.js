@@ -5,7 +5,7 @@
  * comparison, which made submissions slow enough to time out on phones).
  */
 const DB_ID = '1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0';
-const APP_VERSION = '0.7.13';
+const APP_VERSION = '0.7.14';
 
 const SHEETS = {
   players: 'Players',       // ID | Name | Active | Token
@@ -111,14 +111,15 @@ function wellbeingRows_() {
       loc2: String(r[8] || ''),
       fatigue: num_(r[9]),
       ready: String(r[10]),
-      notes: String(r[11] || '')
+      notes: String(r[11] || ''),
+      late: r[12] === 'Late'
     }));
 }
 
 function rpeRows_() {
   return rows_(SHEETS.rpe)
     .filter(r => r[2] !== '' && r[1] !== '')
-    .map(r => ({ time: r[0] instanceof Date ? r[0].getTime() : null, date: day_(r[1]), id: String(r[2]), rpe: num_(r[3]) }));
+    .map(r => ({ time: r[0] instanceof Date ? r[0].getTime() : null, date: day_(r[1]), id: String(r[2]), rpe: num_(r[3]), late: r[4] === 'Late' }));
 }
 
 /* ---------- Day plan ----------
@@ -154,6 +155,8 @@ function weekPlan_() {
 function weekday_(date) { const p = date.split('-').map(Number); return (new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay() + 6) % 7; }
 
 /** Raw day records keyed by date (only dates with a Days row or legacy setting). */
+const GRACE_MIN = 30; // minutes players may still answer after a scheduled close
+
 function days_() {
   const m = {};
   const c = config_();
@@ -209,9 +212,16 @@ function dayInfo_(date, map) {
       else wellness = 'open';
     }
   }
+  // Extra time: after a scheduled close, players can still send their answer for GRACE_MIN minutes.
+  // Not after staff close RPE by hand, and not once RPE is released (that ends the morning check-in).
+  const wLate = r.type === 'training' && date === today && rpe === 'not_released' && wellness === 'closed'
+    && !!r.wClose && now >= r.wClose && now < hmAdd_(r.wClose, GRACE_MIN);
+  const rLate = r.type === 'training' && date === today && rpe === 'closed' && r.manual !== 'closed'
+    && !!r.closeAt && now >= r.closeAt && now < hmAdd_(r.closeAt, GRACE_MIN);
   return {
     type: r.type, rpe: rpe, manual: r.manual, openAt: r.openAt, closeAt: r.closeAt, source: r.source, updated: r.updated, by: r.by,
     wOpen: r.wOpen || '', wClose: r.wClose || '', wellness: wellness,
+    wLate: wLate, rLate: rLate, wLateUntil: wLate ? hmAdd_(r.wClose, GRACE_MIN) : '', rLateUntil: rLate ? hmAdd_(r.closeAt, GRACE_MIN) : '',
     // what happens next today, for "opens automatically at 12:30" hints
     next: date === today && r.type === 'training'
       ? (rpe === 'not_released' && r.openAt && now < r.openAt ? { action: 'open', at: r.openAt }
