@@ -5,7 +5,7 @@
  * comparison, which made submissions slow enough to time out on phones).
  */
 const DB_ID = '1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0';
-const APP_VERSION = '0.7.15';
+const APP_VERSION = '0.7.16';
 
 const SHEETS = {
   players: 'Players',       // ID | Name | Active | Token

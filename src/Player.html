@@ -85,6 +85,13 @@ main:has(.state) .state > .icon{margin-top:auto}
 main:has(.state) .state > .receipt{margin-top:auto}
 main:has(.state) .remind.mini{margin-top:10px}
 main:has(.state) .foot{margin-top:6px}
+main:has(.state) .state > .spinner{align-self:center;width:36px;height:36px;border-width:3px}
+/* RPE fills the phone too: the ten buttons grow taller (within limits) instead of leaving a gap. */
+main:has(.rpe){flex:1;display:flex;flex-direction:column}
+main:has(.rpe) #view{flex:1;display:flex;flex-direction:column}
+main:has(.rpe) #view > .card.q{flex:1;display:flex;flex-direction:column;justify-content:center}
+main:has(.rpe) .rpe{grid-template-rows:repeat(2,minmax(62px,min(120px,calc((100dvh - 560px) / 2))))}
+main:has(.rpe) .rpe button{aspect-ratio:auto}
 .remind{margin-top:12px;padding:16px 18px;display:flex;align-items:center;gap:14px}
 .remind .bell{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--brand-wash);color:var(--brand2)}
 .remind .bell svg{width:20px;height:20px}
