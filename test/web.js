@@ -32,10 +32,12 @@ const TODAY = fmt(new Date(), TZ, 'yyyy-MM-dd');
   // player via ?p=
   let p = await page('/?p=' + encodeURIComponent(g.sheets.Players.data[1][3]));
   await p.waitForSelector('.opt', { timeout: 8000 });
-  await p.click('.opt[data-k="sleep"][data-v="4"]');
   await p.screenshot({ path: path.join(OUT, 'web-00-player-form.png') });
-  for (const [k, v] of [['sleep', '4'], ['stress', 'No'], ['pain', 'No'], ['fatigue', '4'], ['ready', 'Yes']]) await p.click(`.opt[data-k="${k}"][data-v="${v}"]`);
+  // one question per screen, in order; each answer moves on, the last screen is the summary with Submit
+  await p.click('.opt[data-k="sleep"][data-v="4"]');
   await p.click('[data-sethours="8"]');
+  for (const [k, v] of [['stress', 'No'], ['pain', 'No'], ['fatigue', '4'], ['ready', 'Yes']]) await p.click(`.opt[data-k="${k}"][data-v="${v}"]`);
+  await p.waitForSelector('#review .rv');
   await p.click('#send');
   await p.waitForSelector('.state .icon', { timeout: 8000 });
   await p.screenshot({ path: path.join(OUT, 'web-01-player-done.png') });

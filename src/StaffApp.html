@@ -21,7 +21,20 @@ try { S.session = localStorage.getItem('pos_session'); S.zview = !!localStorage.
 
 function saveSession(s){ S.session = s; try { s ? localStorage.setItem('pos_session', s) : localStorage.removeItem('pos_session'); } catch(e){} }
 
-const READS = { getDashboard: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
+// Floating labels: a field's hint becomes a small label above what you type, so context stays without extra labels.
+function floatLabels(root){
+  root.querySelectorAll('input.field[placeholder]:not([type=search]):not([type=date]):not([type=time]):not([type=file]):not([type=number]):not([data-fl]), textarea.field[placeholder]:not([data-fl])').forEach(el => {
+    if (!el.placeholder.trim() || el.closest('.fl')) return;
+    el.dataset.fl = '1';
+    const w = document.createElement('div'); w.className = 'fl';
+    ['marginTop', 'flex', 'width', 'maxWidth'].forEach(k => { if (el.style[k]) { w.style[k] = el.style[k]; el.style[k] = ''; } });
+    el.parentNode.insertBefore(w, el); w.appendChild(el);
+    if (!el.id) el.id = 'fl' + Math.random().toString(36).slice(2, 8);
+    const l = document.createElement('label'); l.htmlFor = el.id; l.textContent = el.placeholder; el.placeholder = ' '; w.appendChild(l);
+  });
+}
+new MutationObserver(() => floatLabels(document.body)).observe(document.body, { childList: true, subtree: true });
+const READS = { getDashboard: 1, getDashboards: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
 function api(fn, ...args){
   if (!READS[fn] && typeof dayCache !== 'undefined') Object.keys(dayCache).forEach(k => delete dayCache[k]); // data changed: forget kept days
   return new Promise((resolve, reject) => {
@@ -171,13 +184,16 @@ function showLoadingDay(date){
   if ($('dpick')) $('dpick').value = date;
   document.body.classList.add('dayload');
 }
-// Quietly fetch the day before (the usual next click) so Back is instant.
+// Quietly fetch the 7 days before the one on screen, in one request, so skipping back through days is instant.
 function prefetch(){
   document.body.classList.remove('dayload');
-  const prev = addDays(S.data.date, -1);
-  if (prefetching || dayCache[prev]) return;
+  if (prefetching) return;
+  const want = [];
+  for (let i = 1; i <= 7; i++) { const d = addDays(S.data.date, -i); if (!dayCache[d] && (!S.data.firstDate || d >= addDays(S.data.firstDate, -1))) want.push(d); }
+  if (!want.length) return;
   prefetching = true;
-  setTimeout(() => api('getDashboard', S.session, prev).then(d => { dayCache[d.date] = d; }).catch(() => {}).finally(() => { prefetching = false; }), 400);
+  setTimeout(() => api('getDashboards', S.session, want).then(list => { list.forEach(d => { dayCache[d.date] = d; }); })
+    .catch(() => {}).finally(() => { prefetching = false; if (S.data && !dayCache[addDays(S.data.date, -1)]) prefetch(); }), 300);
 }
 
 function render(){

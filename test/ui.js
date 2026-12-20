@@ -42,9 +42,14 @@ const SHIM = `window.google={script:{run:(function mk(ok,fail){return new Proxy(
   await shot(p, '01-player-wellbeing');
   await p.click('#send'); // incomplete -> highlights
   await p.waitForTimeout(200);
-  for (const [k, v] of [['sleep', '4'], ['stress', 'No'], ['pain', 'Yes'], ['fatigue', '2'], ['ready', 'Yes']]) await p.click(`.opt[data-k="${k}"][data-v="${v}"]`);
+  await p.click('.opt[data-k="sleep"][data-v="4"]');
   await p.click('[data-sethours="7.5"]');
+  for (const [k, v] of [['stress', 'No'], ['pain', 'Yes']]) await p.click(`.opt[data-k="${k}"][data-v="${v}"]`);
   await p.fill('#loc1', 'Left hamstring');
+  await p.click('#send'); // Next
+  for (const [k, v] of [['fatigue', '2'], ['ready', 'Yes']]) await p.click(`.opt[data-k="${k}"][data-v="${v}"]`);
+  await p.waitForSelector('#review .rv');
+  await p.waitForTimeout(400); await shot(p, '01b-player-review');
   await p.click('#send');
   await p.waitForSelector('.state .icon.wait, .state .icon.good', { timeout: 5000 });
   await p.waitForTimeout(300);
