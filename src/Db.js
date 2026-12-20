@@ -5,7 +5,7 @@
  * comparison, which made submissions slow enough to time out on phones).
  */
 const DB_ID = '1tAaOp2xI5fjUP9Jbw_lDHFNURrhqAKuHuwSzwidIUn0';
-const APP_VERSION = '0.7.24';
+const APP_VERSION = '0.7.25';
 
 const SHEETS = {
   players: 'Players',       // ID | Name | Active | Token
@@ -54,9 +54,14 @@ function day_(d) {
   if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d)) return d.slice(0, 10);
   if (d === '') return '';
   const dt = d instanceof Date ? d : new Date(d);
-  if (isNaN(dt.getTime())) return '';
-  return Utilities.formatDate(dt, tz_(), 'yyyy-MM-dd');
+  const t = dt.getTime();
+  if (isNaN(t)) return '';
+  // Sheet dates repeat (every check-in on a day shares one): format each moment once per request.
+  const hit = DAY_MEMO_[t];
+  if (hit) return hit;
+  return (DAY_MEMO_[t] = Utilities.formatDate(dt, tz_(), 'yyyy-MM-dd'));
 }
+const DAY_MEMO_ = {};
 
 function num_(v) {
   if (v === '' || v === null || v === undefined) return null;

@@ -25,7 +25,16 @@ function sd_(a, m) {
 function isNum_(x) { return typeof x === 'number' && isFinite(x); }
 
 /** Personal baseline over the `days` days before `date` (excludes date itself): mean, SD and history. */
+// The same player-and-date baseline is asked for many times in one request (today, the grid, the 7 prefetched days).
+const BASE_MEMO_ = new WeakMap();
 function baseline_(id, date, W, R, days) {
+  let m = BASE_MEMO_.get(W);
+  if (!m) { m = new Map(); BASE_MEMO_.set(W, m); }
+  const key = id + '|' + date + '|' + days + '|' + W.size + '|' + R.size;
+  if (!m.has(key)) m.set(key, baselineCalc_(id, date, W, R, days));
+  return m.get(key);
+}
+function baselineCalc_(id, date, W, R, days) {
   const s = [], f = [], h = [], r = [], ws = [];
   for (let i = 1; i <= days; i++) {
     const d = addDays_(date, -i);
