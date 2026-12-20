@@ -22,7 +22,7 @@ p{margin:0}
 .num{font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
 .small{font-size:13px}
-.tiny{font-size:12px}
+.tiny{font-size:13px}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
@@ -45,7 +45,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 label.lbl{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
 
 /* status chips: icon + words, never colour alone */
-.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px 3px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;line-height:1.5}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:600;white-space:nowrap;line-height:1.5}
 .chip svg{width:13px;height:13px;flex:none}
 .chip.crit{background:var(--crit-wash);color:var(--crit-ink)}
 .chip.warn{background:var(--warn-wash);color:var(--warn-ink)}
@@ -85,4 +85,8 @@ h2 .qq{width:18px;height:18px;font-size:11px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* the loading circle is how people know something is happening: keep it turning, just slower */
 @media (prefers-reduced-motion:reduce){.spinner{animation:spin 1.4s linear infinite!important}}
+/* Skeleton placeholders while loading */
+.sk{display:block;border-radius:8px;background:linear-gradient(90deg,var(--hover) 0,#f7f7f8 45%,var(--hover) 90%);background-size:300% 100%;animation:sk 1.3s linear infinite}
+@keyframes sk{from{background-position:100% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
 </style>

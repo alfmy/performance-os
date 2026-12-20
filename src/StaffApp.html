@@ -10,6 +10,7 @@ const ICON = {
   check:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>',
   minus:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h8"/></svg>',
   moon:'<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 9.6A5.5 5.5 0 1 1 6.4 2.5a4.5 4.5 0 0 0 7.1 7.1z"/></svg>',
+  wait24:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 7v5l3 2"/></svg>',
   check24:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>'
 };
 const SEV = {3:'crit',2:'warn',1:'info'};
@@ -20,7 +21,9 @@ try { S.session = localStorage.getItem('pos_session'); S.zview = !!localStorage.
 
 function saveSession(s){ S.session = s; try { s ? localStorage.setItem('pos_session', s) : localStorage.removeItem('pos_session'); } catch(e){} }
 
+const READS = { getDashboard: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
 function api(fn, ...args){
+  if (!READS[fn] && typeof dayCache !== 'undefined') Object.keys(dayCache).forEach(k => delete dayCache[k]); // data changed: forget kept days
   return new Promise((resolve, reject) => {
     google.script.run.withSuccessHandler(resolve).withFailureHandler(err => {
       if (err && /^(Exception: |Error: )?AUTH$/.test(err.message)) { saveSession(null); toast('Please sign in again', true); boot(); return; }
@@ -127,13 +130,41 @@ function renderSetPw(token){
 
 /* ================= Dashboard ================= */
 
+// Skeletons: the shape of what's coming instead of a spinner.
+const SKEL_DASH = '<div class="skdash" aria-busy="true" aria-label="Loading squad"><div class="sk" style="height:64px;border-radius:0"></div><div class="wrap"><div class="sk" style="height:38px;width:340px;margin:26px 0 10px"></div><div class="sk" style="height:16px;width:240px;margin-bottom:28px"></div><div class="skk">' + '<div class="card"><span class="sk" style="height:14px;width:50%"></span><span class="sk" style="height:30px;width:40%;margin-top:14px"></span></div>'.repeat(4) + '</div><div class="card" style="margin-top:18px;padding:16px">' + '<span class="sk" style="height:16px;margin:12px 0"></span>'.repeat(8) + '</div></div></div>';
+const SKEL_PANEL = '<div aria-busy="true" aria-label="Loading">' + '<div class="card" style="padding:18px;margin-bottom:12px"><span class="sk" style="height:16px;width:40%"></span><span class="sk" style="height:12px;width:90%;margin-top:14px"></span><span class="sk" style="height:12px;width:70%;margin-top:8px"></span></div>'.repeat(3) + '</div>';
+const hhmm = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// Days already looked at (and the day before the one on screen) are kept, so moving between days is instant.
+// Anything that changes data empties this (see api()); today is always fetched fresh.
+const dayCache = {};
+let wantDate = null, prefetching = false;
 function load(date){
-  if (!S.data) app.innerHTML = '<div class="login card" style="text-align:center"><span class="spinner"></span><p class="muted" style="margin-top:10px">Loading squad\u2026</p></div>';
-  else document.body.style.cursor = 'progress';
-  return api('getDashboard', S.session, date || S.date || '').then(d => {
-    document.body.style.cursor = '';
-    S.data = d; S.date = d.date; S.user = d.user; render();
-  }).catch(e => { document.body.style.cursor = ''; toast(e.message, true); });
+  date = date || S.date || '';
+  wantDate = date;
+  const hit = date && dayCache[date];
+  if (hit) { S.data = hit; S.date = hit.date; S.user = hit.user; render(); prefetch(); if (!hit.isToday) return Promise.resolve(); }
+  else if (!S.data) app.innerHTML = SKEL_DASH;
+  else if (date) showLoadingDay(date);
+  return api('getDashboard', S.session, date).then(d => {
+    if (wantDate !== date) { if (!d.isToday) dayCache[d.date] = d; return; } // a later click won
+    if (!d.isToday) dayCache[d.date] = d;
+    S.data = d; S.date = d.date; S.user = d.user; S.at = hhmm(); render(); prefetch();
+  }).catch(e => { document.body.classList.remove('dayload'); toast(e.message, true); });
+}
+// Instant answer to a date change: the new date shows at once and the page below fades to placeholders.
+function showLoadingDay(date){
+  const h = document.querySelector('.head h1');
+  if (h) h.innerHTML = esc(date === S.data.today ? 'Today' : fmtDay(date, {weekday:'long'})) + ' <span>' + esc(fmtDay(date, {day:'numeric', month:'long'})) + '</span>';
+  if ($('dpick')) $('dpick').value = date;
+  document.body.classList.add('dayload');
+}
+// Quietly fetch the day before (the usual next click) so Back is instant.
+function prefetch(){
+  document.body.classList.remove('dayload');
+  const prev = addDays(S.data.date, -1);
+  if (prefetching || dayCache[prev]) return;
+  prefetching = true;
+  setTimeout(() => api('getDashboard', S.session, prev).then(d => { dayCache[d.date] = d; }).catch(() => {}).finally(() => { prefetching = false; }), 400);
 }
 
 function render(){
@@ -155,7 +186,7 @@ function render(){
     + (tourSeen() || !window.driver ? '' : '<div class="hist tourbar" id="tourBar"><span>New here? A one-minute tour shows where everything is.</span><span><button class="btn sm" id="tourGo">Take the tour</button><button type="button" class="close" id="tourNo" aria-label="No thanks">\u2715</button></span></div>')
     + (d.isToday ? '' : '<div class="hist"><span>Viewing ' + esc(fmtDay(d.date)) + '. Day controls only change today.</span><button class="btn sm" id="today2">Back to today</button></div>')
     + '<div class="head"><div><h1>' + esc(dayLabel) + ' <span>' + esc(fmtDay(d.date, {day:'numeric', month:'long'})) + '</span></h1>'
-    + '<p class="muted" style="margin-top:4px">' + summaryLine(d) + '</p></div>'
+    + '<p class="muted" style="margin-top:4px">' + summaryLine(d) + (d.isToday && S.at ? ' <span class="live" title="New check-ins appear by themselves every minute"><i></i>Live \u00b7 updated ' + S.at + '</span>' : '') + '</p></div>'
     + '<div class="controls">' + controls(d) + '</div></div>'
     + tabs(d)
     + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
@@ -176,7 +207,7 @@ function render(){
 }
 
 /* Views: Today / Squad / Trends, like tabs with counters. Keys 1-3 switch, / searches the squad. */
-const TABS = [['today', 'Today', d => d.rows.filter(r => r.attention).length, 'Players needing attention'], ['squad', 'Squad', d => d.rows.length, 'Active players'], ['trends', 'Trends', null, '']];
+const TABS = [['today', 'Overview', d => d.rows.filter(r => r.attention).length, 'Players needing attention'], ['squad', 'Squad', d => d.rows.length, 'Active players'], ['trends', 'Trends', null, '']];
 function tabs(d){
   return '<nav class="tabs" role="tablist" aria-label="Views">' + TABS.map(([k, l, n, t], i) => {
     const c = n ? n(d) : null;
@@ -263,12 +294,21 @@ function kpis(d){
     const df = Math.round((s.avgRpe - s.avgRpe7) * 10) / 10;
     delta = (df > 0 ? '\u25b2 ' + df + ' above' : df < 0 ? '\u25bc ' + Math.abs(df) + ' below' : 'Same as') + ' 7-day average (' + s.avgRpe7 + ')';
   } else if (s.avgRpe7 != null) delta = '7-day average ' + s.avgRpe7;
-  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted k-word">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
+  const few = s.avgRpe != null && s.rpeRequired && s.rpeDone < s.rpeRequired / 2;
+  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted k-word">\u2013</span>', few ? '<span title="' + esc(delta) + '">Provisional \u00b7 from ' + s.rpeDone + ' of ' + s.rpeRequired + ' players</span>' : esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
     'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.', s.avgRpe != null || s.avgRpe7 != null ? 'trends' : '');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
-    s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
+    s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : coverage(d),
     'Players whose answers today stand out. See the list below.', s.attention ? 'attention' : '');
   return '<div class="card kpis">' + k1 + k2 + k3 + k4 + '</div>';
+}
+// Only say "nothing urgent" when everyone has answered: with answers missing we don't know yet.
+function coverage(d){
+  const s = d.summary;
+  if (d.day.type === 'rest') return '<span class="chip neutral">Rest day</span>';
+  if (!s.wellbeingDone) return '<span class="chip neutral">' + ICON.minus + 'Not assessed yet</span>';
+  if (s.wellbeingDone < s.wellbeingRequired) return '<span class="chip neutral">No concerns in ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + '</span>';
+  return '<span class="chip good">' + ICON.check + 'Nothing urgent</span>';
 }
 function card(label, val, sub, help, go, pct){
   const v = go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>';
@@ -310,8 +350,10 @@ function attention(d){
       : !s.wellbeingDone && d.isToday && dy.wellness === 'not_open' ? 'Nobody\u2019s in yet. The check-in opens at ' + dy.wOpen + '; answers appear here as they arrive.'
       : !s.wellbeingDone && d.isToday && dy.wellness === 'open' ? 'Nobody\u2019s in yet. Answers appear here as they arrive. Players use their own link, found under Settings \u2192 Manage players.'
       : !s.wellbeingDone ? 'No check-ins this day.'
-      : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + ' checked in.';
-    return '<div class="card empty">' + ICON.check24 + '<span>' + esc(msg) + '</span></div>';
+      : s.wellbeingDone < s.wellbeingRequired ? 'No concerns in the ' + s.wellbeingDone + ' check-in' + (s.wellbeingDone === 1 ? '' : 's') + ' received. ' + (s.wellbeingRequired - s.wellbeingDone) + (wellnessOpen(d) ? ' still to come.' : ' didn\u2019t check in, so their wellbeing is unknown.')
+      : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. All ' + s.wellbeingRequired + ' checked in.';
+    const done = dy.type === 'rest' || (s.wellbeingDone && s.wellbeingDone >= s.wellbeingRequired);
+    return '<div class="card empty' + (done ? '' : ' partial') + '">' + (done ? ICON.check24 : ICON.wait24) + '<span>' + esc(msg) + '</span></div>';
   }
   return '<div class="card att">' + list.map(r => {
     const top = r.flags[0];
@@ -619,8 +661,8 @@ function openProfile(id){
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
   const row = S.data.rows.find(r => r.id === id);
-  dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody"><div class="card" style="padding:30px;text-align:center"><span class="spinner"></span></div></div>';
-  document.body.append(scrim, dr);
+  dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody">' + SKEL_PANEL + '</div>';
+  document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => { scrim.classList.add('on'); dr.classList.add('on'); });
   S.fixed = false;
   scrim.onclick = $('drClose').onclick = () => { closeOverlay(); if (S.fixed) { S.fixed = false; load(); } }; $('drClose').focus();
@@ -660,7 +702,19 @@ function guardClose(dr, close){
     };
   };
 }
+// Phone back gesture / browser Back closes the open panel (profile, Plan, Settings) instead of leaving the app.
+let ovPushed = false, ovSkip = false;
+function ovOpen(){ if (ovPushed || ovSkip) return; history.pushState({ pos: 'panel' }, ''); ovPushed = true; }
+window.addEventListener('popstate', () => {
+  if (ovSkip) { ovSkip = false; if ($('drawer')) ovOpen(); return; } // our own Back after closing in the app
+  if (!ovPushed) return;
+  ovPushed = false;
+  if ($('ask')) $('ask').remove();
+  const sc = $('scrim'); if (sc && sc.onclick) sc.onclick(); else closeOverlay();
+  if ($('drawer')) ovOpen(); // kept open (unsaved changes question): Back stays armed
+});
 function closeOverlay(){
+  if (ovPushed) { ovPushed = false; ovSkip = true; history.back(); }
   if ($('ask')) $('ask').remove();
   // A short exit (140 ms, quicker than the way in). The ids go at once so the page acts as closed straight away.
   ['drawer', 'scrim', 'modal'].forEach(id => { const el = $(id); if (!el) return; el.removeAttribute('id'); el.classList.remove('on'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 160); });
@@ -810,8 +864,8 @@ function openPlan(day){
   closeOverlay();
   const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer wide'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
-  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody"><div class="card" style="padding:30px;text-align:center"><span class="spinner"></span></div></div>';
-  document.body.append(scrim, dr);
+  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody">' + SKEL_PANEL + '</div>';
+  document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
   S.planSel = day || null; S.planMonth = day ? day.slice(0, 7) : null; api('getPlan', S.session, 366).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
@@ -942,6 +996,88 @@ function startTour(){
   d.drive();
 }
 
+/* ---------- Import past check-ins (old system export, .xlsx or .csv) ----------
+   The file is read in the browser: an .xlsx is a zip of XML files, unpacked with the browser's own inflate. */
+async function unzipXlsx(buf){
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), td = new TextDecoder();
+  let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw Error('This doesn\u2019t look like an Excel file.');
+  const files = {}; let p = dv.getUint32(e + 16, true);
+  for (let k = dv.getUint16(e + 10, true); k > 0 && dv.getUint32(p, true) === 0x02014b50; k--) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = td.decode(u8.subarray(p + 46, p + 46 + nl));
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), data = u8.slice(start, start + size);
+    files[name] = async () => method === 0 ? td.decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    p += 46 + nl + xl + cl;
+  }
+  return files;
+}
+async function readTable(file){
+  if (/\.csv$/i.test(file.name) || file.type === 'text/csv') {
+    const lines = (await file.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+    const sep = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
+    return lines.map(l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(x => x.trim()); });
+  }
+  const files = await unzipXlsx(await file.arrayBuffer()), xml = t => new DOMParser().parseFromString(t, 'application/xml');
+  const shared = files['xl/sharedStrings.xml'] ? [...xml(await files['xl/sharedStrings.xml']()).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  let best = null;
+  for (const name of Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+    const rows = [...xml(await files[name]()).getElementsByTagName('row')].map(r => {
+      const out = [];
+      [...r.getElementsByTagName('c')].forEach(c => {
+        const col = (c.getAttribute('r') || '').replace(/\d+/g, '').split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+        const v = c.getElementsByTagName('v')[0], t = c.getAttribute('t');
+        out[col < 0 ? out.length : col] = t === 's' ? shared[Number(v && v.textContent)] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : v ? (t === 'str' || t === 'b' ? v.textContent : Number(v.textContent)) : '';
+      });
+      return Array.from(out, x => x === undefined ? '' : x);
+    });
+    const h = (rows[0] || []).map(x => String(x).toLowerCase());
+    if (h.some(x => /player|name/.test(x)) && h.some(x => /date/.test(x)) && (!best || rows.length > best.length)) best = rows;
+  }
+  if (!best) throw Error('Couldn\u2019t find a sheet with Player and Date columns.');
+  return best;
+}
+const normName = n => String(n || '').replace(/[øØ]/g, 'o').replace(/[æÆ]/g, 'ae').replace(/ß/g, 'ss').replace(/[łŁ]/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
+function toYmd(v){
+  if (typeof v === 'number' && v > 20000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return d.toISOString().slice(0, 10); }
+  let m = String(v).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  m = String(v).trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  return '';
+}
+async function importFile(file){
+  const box = $('impBox'); box.innerHTML = '<span class="spinner"></span>';
+  try {
+    const [rows, ps] = await Promise.all([readTable(file), api('listPlayers', S.session)]);
+    const h = rows[0].map(x => String(x).toLowerCase().trim()), col = re => h.findIndex(x => re.test(x));
+    const c = { name: col(/player|name/), date: col(/date/), sleep: col(/quality/), hours: col(/duration|hours/), fatigue: col(/fatigue/), rpe: col(/rpe/) };
+    if (c.name < 0 || c.date < 0) throw Error('The file needs Player and Date columns.');
+    const num = (r, k) => c[k] < 0 || r[c[k]] === '' || r[c[k]] == null ? '' : Number(String(r[c[k]]).replace(',', '.'));
+    const data = rows.slice(1).filter(r => r[c.name]).map(r => ({ name: String(r[c.name]).trim(), date: toYmd(r[c.date]), sleep: num(r, 'sleep'), hours: num(r, 'hours'), fatigue: num(r, 'fatigue'), rpe: num(r, 'rpe') })).filter(r => r.date);
+    if (!data.length) throw Error('No rows with a player and a date.');
+    const names = [...new Set(data.map(r => r.name))].sort((a, b) => a.localeCompare(b));
+    const act = ps.filter(p => p.active), byNorm = {}; act.forEach(p => { byNorm[normName(p.name)] = p.id; });
+    const guess = n => { const k = normName(n); if (byNorm[k]) return byNorm[k]; const t = k.split(' '); const hit = act.filter(p => { const pt = normName(p.name).split(' '); return t.every(x => pt.includes(x)) || pt.every(x => t.includes(x)); }); return hit.length === 1 ? hit[0].id : ''; };
+    const dates = data.map(r => r.date).sort(), opts = '<option value="">Don\u2019t import</option>' + act.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+    box.innerHTML = '<p class="small" style="margin:10px 0 6px"><b>' + data.length + ' days</b> for ' + names.length + ' players, ' + esc(fmtDay(dates[0], {day:'numeric', month:'short'})) + ' to ' + esc(fmtDay(dates[dates.length - 1], {day:'numeric', month:'short', year:'numeric'})) + '. Check who each name is:</p>'
+      + '<div class="list" style="max-height:300px;overflow:auto">' + names.map((n, i) => { const g = guess(n); return '<div class="li" style="gap:8px"><span style="flex:1">' + esc(n) + (g ? '' : ' <span class="chip warn">No match</span>') + '</span><select class="field" data-imp="' + i + '" style="width:auto;max-width:55%">' + opts.replace('value="' + esc(g) + '"', 'value="' + esc(g) + '" selected') + '</select></div>'; }).join('') + '</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px"><span class="small muted" id="impInfo"></span><button class="btn sm" id="impGo">Import</button></div>';
+    $('impGo').onclick = async () => {
+      const map = {}; box.querySelectorAll('[data-imp]').forEach(s => { map[names[s.dataset.imp]] = s.value; });
+      const send = data.filter(r => map[r.name]).map(r => ({ id: map[r.name], date: r.date, sleep: r.sleep, hours: r.hours, fatigue: r.fatigue, rpe: r.rpe }));
+      if (!send.length) return toast('Choose at least one player.', true);
+      $('impGo').disabled = true; const tot = { wellbeing: 0, rpe: 0, skipped: 0 };
+      try {
+        for (let i = 0; i < send.length; i += 120) {
+          $('impInfo').textContent = 'Importing\u2026 ' + Math.min(100, Math.round(i / send.length * 100)) + '%';
+          const r = await api('importHistory', S.session, send.slice(i, i + 120)); tot.wellbeing += r.wellbeing; tot.rpe += r.rpe; tot.skipped += r.skipped;
+        }
+        box.innerHTML = '<p class="small" style="margin-top:10px">' + ICON.check + ' Imported ' + tot.wellbeing + ' wellbeing and ' + tot.rpe + ' RPE answers' + (tot.skipped ? ' \u00b7 ' + tot.skipped + ' skipped (already in the app, today or later, or not a valid score)' : '') + '.</p>';
+        $('impFile').value = ''; S.reload = true; toast('Past check-ins imported');
+      } catch (e) { $('impInfo').textContent = ''; $('impGo').disabled = false; toast(e.message, true); }
+    };
+  } catch (e) { box.innerHTML = '<p class="formerr">' + esc(e.message) + '</p>'; }
+}
+
 function openSettings(){
   closeOverlay();
   const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
@@ -956,10 +1092,13 @@ function openSettings(){
       + '<details style="margin-top:8px"><summary class="link small" style="cursor:pointer">Or set a temporary password yourself</summary><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" style="margin-top:8px" autocomplete="off"></details>'
       + '<button class="btn sm" id="sGo" style="margin-top:10px">Add and share invite</button><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
+    + (admin ? '<details class="more"' + (S.moreOpen ? ' open' : '') + '><summary>More settings</summary>' : '')
+    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Import past check-ins', 'Adds answers from the old system so z-scores work straight away. Days a player already has in the app are left alone. Stress, pain and able-to-train weren\u2019t in the old export, so they stay empty.') + '</h3><p class="muted small" style="margin-bottom:8px">Excel or CSV with Player, Date, Sleep Quality, Sleep Duration, Fatigue and RPE columns.</p><input type="file" id="impFile" accept=".xlsx,.csv,text/csv"><div id="impBox" aria-live="polite"></div></div>' : '')
     + (owner ? '<form class="card" style="padding:16px" id="appUrlForm" data-savewith="form" data-savename="Player app address"><h3>' + qtip('Player app address', 'Where player links point. Leave empty to use this Google page. Copy links again after changing it.') + '</h3><input class="field" id="appUrl" type="url" placeholder="https://\u2026github.io/\u2026/" style="margin-top:10px" value="' + esc(S.appUrl || '') + '"><button class="btn sm" style="margin-top:10px">Save address</button><p class="formerr" id="auErr"></p></form>' : '')
     + (owner ? '<div class="card" style="padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>Sign out all devices</h3><p class="muted small">Use if a device is lost.</p></div><button class="btn danger sm" id="outAll">Sign out all</button></div>' : '')
+    + (admin ? '</details>' : '')
     + '</div>';
-  document.body.append(scrim, dr);
+  document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); if (S.reload) { S.reload = false; load(); } });
   if ($('tourAgain')) $('tourAgain').onclick = () => { closeOverlay(); setTimeout(startTour, 350); };
@@ -986,6 +1125,8 @@ function openSettings(){
       api('sendTestPush', S.session, w.value).then(() => toast('Test sent to ' + n)).catch(e => toast(e.message, true)).finally(() => $('rTest').disabled = false); };
   }
   api('getPushInfo', S.session).then(showRemind).catch(e => { const b = $('remindBox'); if (b) b.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>'; });
+  if (document.querySelector('details.more')) document.querySelector('details.more').ontoggle = e => { S.moreOpen = e.target.open; };
+  if ($('impFile')) $('impFile').onchange = e => { const f = e.target.files[0]; if (f) importFile(f); };
   $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => { if ($('links')) $('links').textContent = e.message; }); };
   function showPlayers(ps){
     if (!$('links')) return; // Settings closed while it was loading
@@ -1104,7 +1245,7 @@ function bindDash(){
 // Refresh today's view every 60s while visible (new check-ins appear without reloading).
 setInterval(() => {
   if (S.data && S.data.isToday && document.visibilityState === 'visible' && !$('drawer') && S.session)
-    api('getDashboard', S.session, S.data.date).then(d => { S.data = d; const y = scrollY; render(); scrollTo(0, y); }).catch(() => {});
+    api('getDashboard', S.session, S.data.date).then(d => { S.data = d; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); }).catch(() => {});
 }, 60000);
 
 boot();
