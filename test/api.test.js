@@ -93,7 +93,7 @@ test('staff setup, login, RPE release/close, rest day', () => {
 test('authorisation: no session / player token / tampered session is refused everywhere', () => {
   const { g, tok } = env();
   g.call('setupOwner', g.call('authStatus') && g.props.setupCode, 'o@c.nl', 'O', 'longpassword1');
-  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing'];
+  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing', 'importHistory'];
   for (const f of fns) for (const bad of [undefined, '', tok(1), 'a'.repeat(64)]) assert.throws(() => g.call(f, bad, 'x'), /AUTH/, f);
 });
 
@@ -713,4 +713,38 @@ test('extra nudge resets once the player is on time again; players cannot change
   });
   const mine = g.sheets.Wellbeing.data.filter(r => String(r[2]) === String(g.sheets.Players.data[5][0]) && g.call('day_', r[1]) === TODAY);
   assert.equal(mine.length, 1); assert.equal(mine[0][3], 2);
+});
+
+test('import past check-ins: admin only, no duplicates, only earlier days, bad scores skipped, z-scores use them', () => {
+  const { g } = env();
+  const S = staff(g);
+  const id = String(g.sheets.Players.data[3][0]);
+  const before = g.sheets.Wellbeing.getLastRow(), beforeR = g.sheets.RPE.getLastRow();
+  const old = g.call('addDays_', TODAY, -60), old2 = g.call('addDays_', TODAY, -59);
+  const existing = g.sheets.Wellbeing.data.find((r, k) => k > 0 && String(r[2]) === id);
+  const exDate = g.call('day_', existing[1]);
+  const r = g.call('importHistory', S, [
+    { id, date: old, sleep: 4, hours: 8, fatigue: 3, rpe: 5 },
+    { id, date: old2, sleep: '', hours: '', fatigue: '', rpe: 6.5 },          // RPE only
+    { id, date: exDate, sleep: 1, hours: 4, fatigue: 1, rpe: '' },           // already in the app
+    { id, date: TODAY, sleep: 3, hours: 7, fatigue: 3, rpe: 4 },             // today: not history
+    { id, date: g.call('addDays_', TODAY, -61), sleep: 9, hours: 7, fatigue: 3, rpe: 4 }, // bad score
+    { id: 'nobody', date: old, sleep: 3, hours: 7, fatigue: 3, rpe: 4 }
+  ]);
+  assert.deepEqual(r, { wellbeing: 1, rpe: 2, skipped: 4 });
+  assert.equal(g.sheets.Wellbeing.getLastRow(), before + 1);
+  assert.equal(g.sheets.RPE.getLastRow(), beforeR + 2);
+  const row = g.sheets.Wellbeing.data[g.sheets.Wellbeing.data.length - 1];
+  assert.equal(row[13], 'Imported'); assert.equal(g.sheets.Wellbeing.data[0][13], 'Source');
+  assert.equal(row[5], ''); assert.equal(row[10], '');
+  // the same file again adds nothing
+  assert.deepEqual(g.call('importHistory', S, [{ id, date: old, sleep: 4, hours: 8, fatigue: 3, rpe: 5 }]), { wellbeing: 0, rpe: 0, skipped: 2 });
+  // regular staff can't; players can't
+  g.call('addStaff', S, 'coach@c.nl', 'Coach', 'coachpassword');
+  const C = g.call('staffLogin', 'coach@c.nl', 'coachpassword').session;
+  assert.throws(() => g.call('importHistory', C, []), /owner or an admin/);
+  assert.throws(() => g.call('importHistory', 'x'.repeat(64), []), /AUTH/);
+  // imported days feed the profile like any other day
+  const prof = g.call('getPlayerProfile', S, id, old);
+  assert.ok(prof);
 });

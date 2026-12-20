@@ -365,3 +365,51 @@ function redoWellbeing(session, id) {
   try { props_().setProperty('overview_dirty', '1'); } catch (e) {}
   return getPlayerProfile(session, id, date);
 }
+
+/**
+ * Public (owner or admin): add past check-ins from an export of the old system, a chunk at a time.
+ * rows: [{ id, date: 'yyyy-MM-dd', sleep, hours, fatigue, rpe }] (any of the four may be empty).
+ * Only days before today; a day the player already has an answer for is left alone (no duplicates).
+ * Stress, pain and "able to train" weren't in the old export, so they stay empty and never raise flags.
+ */
+function importHistory(session, rows) {
+  const me = requireStaff_(session, 'admin');
+  if (!Array.isArray(rows) || rows.length > 250) throw Error('Send at most 250 rows at a time.');
+  const today = day_(), ids = new Set(players_().map(p => String(p.id)));
+  const n = (v, lo, hi, step) => { if (v === '' || v === null || v === undefined) return ''; const x = Number(v); return isFinite(x) && x >= lo && x <= hi && Math.round(x / step) * step === x ? x : null; };
+  const out = { wellbeing: 0, rpe: 0, skipped: 0 };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const W = new Set(wellbeingRows_().map(r => r.id + '|' + r.date)), R = new Set(rpeRows_().map(r => r.id + '|' + r.date));
+    const addW = [], addR = [];
+    rows.forEach(r => {
+      const id = String(r && r.id || ''), date = String(r && r.date || '');
+      if (!ids.has(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= today || day_(date) !== date) { out.skipped++; return; }
+      const sleep = n(r.sleep, 1, 5, 1), hours = n(r.hours, 0, 16, 0.25), fatigue = n(r.fatigue, 1, 5, 1), rpe = n(r.rpe, 1, 10, 0.5);
+      if ([sleep, hours, fatigue, rpe].some(x => x === null)) { out.skipped++; return; }
+      const [y, m, d] = date.split('-').map(Number), at = new Date(y, m - 1, d, 8, 0);
+      if (sleep !== '' || hours !== '' || fatigue !== '') {
+        if (W.has(id + '|' + date)) out.skipped++;
+        else { W.add(id + '|' + date); addW.push([at, date, id, sleep, hours, '', '', '', '', fatigue, '', '', '', 'Imported']); }
+      }
+      if (rpe !== '') {
+        if (R.has(id + '|' + date)) out.skipped++;
+        else { R.add(id + '|' + date); addR.push([at, date, id, rpe, '', 'Imported']); }
+      }
+    });
+    const put = (name, add, srcCol) => {
+      if (!add.length) return;
+      const s = sheet_(name);
+      if (s.getRange(1, srcCol).getValue() !== 'Source') s.getRange(1, srcCol).setValue('Source');
+      s.getRange(s.getLastRow() + 1, 1, add.length, add[0].length).setValues(add);
+    };
+    put(SHEETS.wellbeing, addW, 14); put(SHEETS.rpe, addR, 6);
+    out.wellbeing = addW.length; out.rpe = addR.length;
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  if (out.wellbeing || out.rpe) {
+    audit_(me.email, 'Imported past check-ins', out.wellbeing + ' wellbeing, ' + out.rpe + ' RPE, ' + out.skipped + ' skipped');
+    try { props_().setProperty('overview_dirty', '1'); } catch (e) {}
+  }
+  return out;
+}
