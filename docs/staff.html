@@ -493,13 +493,15 @@ details.more>summary{cursor:pointer;list-style:none;padding:10px 4px;color:var(-
 details.more>summary::-webkit-details-marker{display:none}
 details.more>summary::before{content:'\203a';display:inline-block;margin-right:8px;transition:transform .15s}
 details.more[open]>summary::before{transform:rotate(90deg)}
+body.dayload .wrap > :not(.head):not(.hist){opacity:.35;transition:opacity .15s .12s;pointer-events:none}
+.card.empty.partial svg{color:var(--muted)}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.18"};</script>
+<script>const BOOT = {"version":"0.7.19"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -512,6 +514,7 @@ const ICON = {
   check:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>',
   minus:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h8"/></svg>',
   moon:'<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 9.6A5.5 5.5 0 1 1 6.4 2.5a4.5 4.5 0 0 0 7.1 7.1z"/></svg>',
+  wait24:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 7v5l3 2"/></svg>',
   check24:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>'
 };
 const SEV = {3:'crit',2:'warn',1:'info'};
@@ -522,7 +525,9 @@ try { S.session = localStorage.getItem('pos_session'); S.zview = !!localStorage.
 
 function saveSession(s){ S.session = s; try { s ? localStorage.setItem('pos_session', s) : localStorage.removeItem('pos_session'); } catch(e){} }
 
+const READS = { getDashboard: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
 function api(fn, ...args){
+  if (!READS[fn] && typeof dayCache !== 'undefined') Object.keys(dayCache).forEach(k => delete dayCache[k]); // data changed: forget kept days
   return new Promise((resolve, reject) => {
     google.script.run.withSuccessHandler(resolve).withFailureHandler(err => {
       if (err && /^(Exception: |Error: )?AUTH$/.test(err.message)) { saveSession(null); toast('Please sign in again', true); boot(); return; }
@@ -633,13 +638,37 @@ function renderSetPw(token){
 const SKEL_DASH = '<div class="skdash" aria-busy="true" aria-label="Loading squad"><div class="sk" style="height:64px;border-radius:0"></div><div class="wrap"><div class="sk" style="height:38px;width:340px;margin:26px 0 10px"></div><div class="sk" style="height:16px;width:240px;margin-bottom:28px"></div><div class="skk">' + '<div class="card"><span class="sk" style="height:14px;width:50%"></span><span class="sk" style="height:30px;width:40%;margin-top:14px"></span></div>'.repeat(4) + '</div><div class="card" style="margin-top:18px;padding:16px">' + '<span class="sk" style="height:16px;margin:12px 0"></span>'.repeat(8) + '</div></div></div>';
 const SKEL_PANEL = '<div aria-busy="true" aria-label="Loading">' + '<div class="card" style="padding:18px;margin-bottom:12px"><span class="sk" style="height:16px;width:40%"></span><span class="sk" style="height:12px;width:90%;margin-top:14px"></span><span class="sk" style="height:12px;width:70%;margin-top:8px"></span></div>'.repeat(3) + '</div>';
 const hhmm = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// Days already looked at (and the day before the one on screen) are kept, so moving between days is instant.
+// Anything that changes data empties this (see api()); today is always fetched fresh.
+const dayCache = {};
+let wantDate = null, prefetching = false;
 function load(date){
-  if (!S.data) app.innerHTML = SKEL_DASH;
-  else document.body.style.cursor = 'progress';
-  return api('getDashboard', S.session, date || S.date || '').then(d => {
-    document.body.style.cursor = '';
-    S.data = d; S.date = d.date; S.user = d.user; S.at = hhmm(); render();
-  }).catch(e => { document.body.style.cursor = ''; toast(e.message, true); });
+  date = date || S.date || '';
+  wantDate = date;
+  const hit = date && dayCache[date];
+  if (hit) { S.data = hit; S.date = hit.date; S.user = hit.user; render(); prefetch(); if (!hit.isToday) return Promise.resolve(); }
+  else if (!S.data) app.innerHTML = SKEL_DASH;
+  else if (date) showLoadingDay(date);
+  return api('getDashboard', S.session, date).then(d => {
+    if (wantDate !== date) { if (!d.isToday) dayCache[d.date] = d; return; } // a later click won
+    if (!d.isToday) dayCache[d.date] = d;
+    S.data = d; S.date = d.date; S.user = d.user; S.at = hhmm(); render(); prefetch();
+  }).catch(e => { document.body.classList.remove('dayload'); toast(e.message, true); });
+}
+// Instant answer to a date change: the new date shows at once and the page below fades to placeholders.
+function showLoadingDay(date){
+  const h = document.querySelector('.head h1');
+  if (h) h.innerHTML = esc(date === S.data.today ? 'Today' : fmtDay(date, {weekday:'long'})) + ' <span>' + esc(fmtDay(date, {day:'numeric', month:'long'})) + '</span>';
+  if ($('dpick')) $('dpick').value = date;
+  document.body.classList.add('dayload');
+}
+// Quietly fetch the day before (the usual next click) so Back is instant.
+function prefetch(){
+  document.body.classList.remove('dayload');
+  const prev = addDays(S.data.date, -1);
+  if (prefetching || dayCache[prev]) return;
+  prefetching = true;
+  setTimeout(() => api('getDashboard', S.session, prev).then(d => { dayCache[d.date] = d; }).catch(() => {}).finally(() => { prefetching = false; }), 400);
 }
 
 function render(){
@@ -682,7 +711,7 @@ function render(){
 }
 
 /* Views: Today / Squad / Trends, like tabs with counters. Keys 1-3 switch, / searches the squad. */
-const TABS = [['today', 'Today', d => d.rows.filter(r => r.attention).length, 'Players needing attention'], ['squad', 'Squad', d => d.rows.length, 'Active players'], ['trends', 'Trends', null, '']];
+const TABS = [['today', 'Overview', d => d.rows.filter(r => r.attention).length, 'Players needing attention'], ['squad', 'Squad', d => d.rows.length, 'Active players'], ['trends', 'Trends', null, '']];
 function tabs(d){
   return '<nav class="tabs" role="tablist" aria-label="Views">' + TABS.map(([k, l, n, t], i) => {
     const c = n ? n(d) : null;
@@ -769,12 +798,21 @@ function kpis(d){
     const df = Math.round((s.avgRpe - s.avgRpe7) * 10) / 10;
     delta = (df > 0 ? '\u25b2 ' + df + ' above' : df < 0 ? '\u25bc ' + Math.abs(df) + ' below' : 'Same as') + ' 7-day average (' + s.avgRpe7 + ')';
   } else if (s.avgRpe7 != null) delta = '7-day average ' + s.avgRpe7;
-  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted k-word">\u2013</span>', esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
+  const few = s.avgRpe != null && s.rpeRequired && s.rpeDone < s.rpeRequired / 2;
+  const k3 = card('Average RPE', s.avgRpe != null ? s.avgRpe + '<small> / 10</small>' : '<span class="muted k-word">\u2013</span>', few ? '<span title="' + esc(delta) + '">Provisional \u00b7 from ' + s.rpeDone + ' of ' + s.rpeRequired + ' players</span>' : esc(delta || (s.avgRpe != null ? 'No 7-day average yet' : 'No scores yet')),
     'Mean session RPE of players who answered, compared with the squad average over the previous 7 days.', s.avgRpe != null || s.avgRpe7 != null ? 'trends' : '');
   const k4 = card('Needs attention', s.attention + '<small> player' + (s.attention === 1 ? '' : 's') + '</small>',
-    s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : '<span class="chip good">' + ICON.check + 'Nothing urgent</span>',
+    s.attention ? '<button class="link" data-goto="attention">Review \u2192</button>' : coverage(d),
     'Players whose answers today stand out. See the list below.', s.attention ? 'attention' : '');
   return '<div class="card kpis">' + k1 + k2 + k3 + k4 + '</div>';
+}
+// Only say "nothing urgent" when everyone has answered: with answers missing we don't know yet.
+function coverage(d){
+  const s = d.summary;
+  if (d.day.type === 'rest') return '<span class="chip neutral">Rest day</span>';
+  if (!s.wellbeingDone) return '<span class="chip neutral">' + ICON.minus + 'Not assessed yet</span>';
+  if (s.wellbeingDone < s.wellbeingRequired) return '<span class="chip neutral">No concerns in ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + '</span>';
+  return '<span class="chip good">' + ICON.check + 'Nothing urgent</span>';
 }
 function card(label, val, sub, help, go, pct){
   const v = go ? '<button type="button" class="k-val num kgo" data-goto="' + go + '" title="Show these players">' + val + '</button>' : '<div class="k-val num">' + val + '</div>';
@@ -816,8 +854,10 @@ function attention(d){
       : !s.wellbeingDone && d.isToday && dy.wellness === 'not_open' ? 'Nobody\u2019s in yet. The check-in opens at ' + dy.wOpen + '; answers appear here as they arrive.'
       : !s.wellbeingDone && d.isToday && dy.wellness === 'open' ? 'Nobody\u2019s in yet. Answers appear here as they arrive. Players use their own link, found under Settings \u2192 Manage players.'
       : !s.wellbeingDone ? 'No check-ins this day.'
-      : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. ' + s.wellbeingDone + ' of ' + s.wellbeingRequired + ' checked in.';
-    return '<div class="card empty">' + ICON.check24 + '<span>' + esc(msg) + '</span></div>';
+      : s.wellbeingDone < s.wellbeingRequired ? 'No concerns in the ' + s.wellbeingDone + ' check-in' + (s.wellbeingDone === 1 ? '' : 's') + ' received. ' + (s.wellbeingRequired - s.wellbeingDone) + (wellnessOpen(d) ? ' still to come.' : ' didn\u2019t check in, so their wellbeing is unknown.')
+      : 'No one needs attention' + (d.isToday ? ' right now' : ' this day') + '. All ' + s.wellbeingRequired + ' checked in.';
+    const done = dy.type === 'rest' || (s.wellbeingDone && s.wellbeingDone >= s.wellbeingRequired);
+    return '<div class="card empty' + (done ? '' : ' partial') + '">' + (done ? ICON.check24 : ICON.wait24) + '<span>' + esc(msg) + '</span></div>';
   }
   return '<div class="card att">' + list.map(r => {
     const top = r.flags[0];
