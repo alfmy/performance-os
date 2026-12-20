@@ -689,3 +689,28 @@ test('late answers: marked Late for staff, player told after sending, extra 30-m
   withNow(g, '13:10', () => assert.equal(g.call('submitCheckin', tok(2), { type: 'rpe', rpe: 5 }).late, true));
   assert.equal(g.call('getDashboard', S, TODAY).rows.find(r => r.id === id(2)).lateR, true);
 });
+
+test('extra nudge resets once the player is on time again; players cannot change their own answers', () => {
+  const crypto = require('crypto');
+  const { g, tok } = env();
+  const S = staff(g);
+  const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  g.props.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: 'gae-test', client_email: 's@gae-test.iam.gserviceaccount.com', private_key: pem });
+  g.call('savePushToken', tok(1), 'fcm-device-token-1:APA91b' + 'x'.repeat(40), 'iPhone');
+  const id = String(g.sheets.Players.data[1][0]);
+  // late two check-ins ago, on time on the latest one
+  const rows = g.sheets.Wellbeing.data.filter((r, k) => k > 0 && String(r[2]) === id);
+  rows[rows.length - 2][12] = 'Late';
+  g.call('savePlanDay', S, TODAY, { type: 'training', wOpen: '07:00', wClose: '10:30', openAt: '12:00', closeAt: '13:00' });
+  withNow(g, '07:00', () => g.call('pushReminders'));
+  withNow(g, '10:01', () => { const l = g.call('pushReminders'); assert.ok(!l.length || /w-early: 0 sent to 0/.test(l[0]), l.join()); });
+  withNow(g, '10:16', () => assert.match(g.call('pushReminders').join(), /1 sent/));
+  // a player sending again cannot overwrite what they sent
+  withNow(g, '09:00', () => {
+    g.call('submitCheckin', tok(5), Object.assign({}, W, { sleep: 2 }));
+    const again = g.call('submitCheckin', tok(5), Object.assign({}, W, { sleep: 5 }));
+    assert.equal(again.duplicate, true);
+  });
+  const mine = g.sheets.Wellbeing.data.filter(r => String(r[2]) === String(g.sheets.Players.data[5][0]) && g.call('day_', r[1]) === TODAY);
+  assert.equal(mine.length, 1); assert.equal(mine[0][3], 2);
+});
