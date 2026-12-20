@@ -83,6 +83,17 @@ function setDayType(session, type) {
   return getDashboard(session, day_());
 }
 
+/** Public (staff): read-only. Today's dashboard as it would look with the other day type,
+ *  so the Training / Rest switch can show the result at once while the real change saves. */
+function previewDayType(session, type) {
+  const me = requireStaff_(session);
+  if (type !== 'training' && type !== 'rest') throw Error('Invalid day type');
+  const a = loadAll_(), today = day_();
+  const cur = rawDay_(today, a.days);
+  a.days[today] = { type: type, manual: type === 'rest' ? '' : cur.manual, openAt: cur.openAt, closeAt: cur.closeAt, wOpen: cur.wOpen || '', wClose: cur.wClose || '', updated: cur.updated, by: cur.by };
+  return dashView_(me, today, a, today);
+}
+
 /** Public (staff): release / close / reset RPE for today (overrides the schedule). */
 function setRpeStatus(session, status) {
   const me = requireStaff_(session);
