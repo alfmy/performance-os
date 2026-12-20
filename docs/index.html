@@ -470,10 +470,22 @@ function schedulePoll(){
     }, 30000);
   }
 }
+// Coming back to the app (e.g. from a reminder): never show the old screen and then jump.
+// If it was away for a while, show the loading card at once and render only the fresh state.
+let hiddenAt = 0;
+function freshen(force){
+  if (!state || state.next || busy || BOOT.invalid) return; // never interrupt a questionnaire in progress
+  const away = hiddenAt && Date.now() - hiddenAt > 15000;
+  if (force || away) $('view').innerHTML = '<section class="card state"><span class="spinner"></span></section>';
+  google.script.run.withSuccessHandler(s => {
+    if (force || away || s.next !== state.next || s.kind !== state.kind) { state = s; render(); }
+  }).withFailureHandler(() => { if (force || away) render(); }).checkinState(token);
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && state && !state.next && !busy)
-    google.script.run.withSuccessHandler(s => { if (s.next !== state.next || s.kind !== state.kind) { state = s; render(); } }).withFailureHandler(()=>{}).checkinState(token);
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  freshen(false); hiddenAt = 0;
 });
+try { navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'reminder') freshen(true); }); } catch (e) {} // a reminder tapped while the app is open
 
 /* ---------- No signal: answers wait on the phone and send themselves ----------
    A submit that can't reach the server is kept on this phone with the time it was given, and sent

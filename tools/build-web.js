@@ -120,7 +120,9 @@ self.addEventListener('notificationclick', e => {
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
     const w = ws.find(x => x.url.indexOf(self.registration.scope) === 0 && x.url.indexOf('staff.html') < 0);
-    return w ? w.focus() : clients.openWindow(url); // an open app refreshes itself when it comes back into view
+    if (!w) return clients.openWindow(url);
+    w.postMessage({ type: 'reminder' }); // the open app shows its loading card and fetches the new screen
+    return w.focus();
   }));
 });
 `);
