@@ -16,9 +16,18 @@ function validDate_(d) {
 /** Public (staff): everything the dashboard needs for one date. */
 function getDashboard(session, date) {
   const me = requireStaff_(session);
-  date = validDate_(date);
-  const a = loadAll_();
-  const today = day_();
+  return dashView_(me, validDate_(date), loadAll_(), day_());
+}
+
+/** Public (staff): several past days in one go (one read of the sheets), so moving back through days is instant. */
+function getDashboards(session, dates) {
+  const me = requireStaff_(session);
+  if (!Array.isArray(dates) || dates.length > 14) throw Error('Ask for at most 14 days.');
+  const a = loadAll_(), today = day_();
+  return dates.map(d => dashView_(me, validDate_(d), a, today));
+}
+
+function dashView_(me, date, a, today) {
   const view = buildDay_(date, a.players, a.W, a.R, a.days);
   const prev7 = squadSeries_(addDays_(date, -1), 7, a.players, a.W, a.R, a.days);
   view.summary.avgRpe7 = round1_(mean_(prev7.map(x => x.avgRpe)));

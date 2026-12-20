@@ -21,7 +21,20 @@ try { S.session = localStorage.getItem('pos_session'); S.zview = !!localStorage.
 
 function saveSession(s){ S.session = s; try { s ? localStorage.setItem('pos_session', s) : localStorage.removeItem('pos_session'); } catch(e){} }
 
-const READS = { getDashboard: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
+// Floating labels: a field's hint becomes a small label above what you type, so context stays without extra labels.
+function floatLabels(root){
+  root.querySelectorAll('input.field[placeholder]:not([type=search]):not([type=date]):not([type=time]):not([type=file]):not([type=number]):not([data-fl]), textarea.field[placeholder]:not([data-fl])').forEach(el => {
+    if (!el.placeholder.trim() || el.closest('.fl')) return;
+    el.dataset.fl = '1';
+    const w = document.createElement('div'); w.className = 'fl';
+    ['marginTop', 'flex', 'width', 'maxWidth'].forEach(k => { if (el.style[k]) { w.style[k] = el.style[k]; el.style[k] = ''; } });
+    el.parentNode.insertBefore(w, el); w.appendChild(el);
+    if (!el.id) el.id = 'fl' + Math.random().toString(36).slice(2, 8);
+    const l = document.createElement('label'); l.htmlFor = el.id; l.textContent = el.placeholder; el.placeholder = ' '; w.appendChild(l);
+  });
+}
+new MutationObserver(() => floatLabels(document.body)).observe(document.body, { childList: true, subtree: true });
+const READS = { getDashboard: 1, getDashboards: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
 function api(fn, ...args){
   if (!READS[fn] && typeof dayCache !== 'undefined') Object.keys(dayCache).forEach(k => delete dayCache[k]); // data changed: forget kept days
   return new Promise((resolve, reject) => {
@@ -136,19 +149,32 @@ const SKEL_PANEL = '<div aria-busy="true" aria-label="Loading">' + '<div class="
 const hhmm = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 // Days already looked at (and the day before the one on screen) are kept, so moving between days is instant.
 // Anything that changes data empties this (see api()); today is always fetched fresh.
+// Motion (View Transitions): a short slide when changing day, the tab line glides, a player's name grows into their profile.
+// Skipped where the browser can't do it or the person has asked for reduced motion; then things change instantly as before.
+const canVT = () => !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function vt(kind, fn){
+  if (!canVT()) { fn(); return null; }
+  const de = document.documentElement; de.dataset.vt = kind;
+  const t = document.startViewTransition(fn);
+  t.finished.finally(() => { if (de.dataset.vt === kind) delete de.dataset.vt; });
+  return t;
+}
+let lastPick = null;
+document.addEventListener('click', e => { lastPick = e.target.closest && e.target.closest('[data-player]'); }, true);
 const dayCache = {};
 let wantDate = null, prefetching = false;
 function load(date){
   date = date || S.date || '';
   wantDate = date;
   const hit = date && dayCache[date];
-  if (hit) { S.data = hit; S.date = hit.date; S.user = hit.user; render(); prefetch(); if (!hit.isToday) return Promise.resolve(); }
+  const dir = () => S.data && date && date !== S.data.date ? (date < S.data.date ? 'day-back' : 'day-fwd') : '';
+  if (hit) { const k = dir(); const go = () => { S.data = hit; S.date = hit.date; S.user = hit.user; render(); }; k ? vt(k, go) : go(); prefetch(); if (!hit.isToday) return Promise.resolve(); }
   else if (!S.data) app.innerHTML = SKEL_DASH;
   else if (date) showLoadingDay(date);
   return api('getDashboard', S.session, date).then(d => {
     if (wantDate !== date) { if (!d.isToday) dayCache[d.date] = d; return; } // a later click won
     if (!d.isToday) dayCache[d.date] = d;
-    S.data = d; S.date = d.date; S.user = d.user; S.at = hhmm(); render(); prefetch();
+    const k = dir(); const go = () => { S.data = d; S.date = d.date; S.user = d.user; S.at = hhmm(); render(); }; k ? vt(k, go) : go(); prefetch();
   }).catch(e => { document.body.classList.remove('dayload'); toast(e.message, true); });
 }
 // Instant answer to a date change: the new date shows at once and the page below fades to placeholders.
@@ -158,13 +184,16 @@ function showLoadingDay(date){
   if ($('dpick')) $('dpick').value = date;
   document.body.classList.add('dayload');
 }
-// Quietly fetch the day before (the usual next click) so Back is instant.
+// Quietly fetch the 7 days before the one on screen, in one request, so skipping back through days is instant.
 function prefetch(){
   document.body.classList.remove('dayload');
-  const prev = addDays(S.data.date, -1);
-  if (prefetching || dayCache[prev]) return;
+  if (prefetching) return;
+  const want = [];
+  for (let i = 1; i <= 7; i++) { const d = addDays(S.data.date, -i); if (!dayCache[d] && (!S.data.firstDate || d >= addDays(S.data.firstDate, -1))) want.push(d); }
+  if (!want.length) return;
   prefetching = true;
-  setTimeout(() => api('getDashboard', S.session, prev).then(d => { dayCache[d.date] = d; }).catch(() => {}).finally(() => { prefetching = false; }), 400);
+  setTimeout(() => api('getDashboards', S.session, want).then(list => { list.forEach(d => { dayCache[d.date] = d; }); })
+    .catch(() => {}).finally(() => { prefetching = false; if (S.data && !dayCache[addDays(S.data.date, -1)]) prefetch(); }), 300);
 }
 
 function render(){
@@ -662,10 +691,20 @@ function openProfile(id){
   const dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
   const row = S.data.rows.find(r => r.id === id);
   dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody">' + SKEL_PANEL + '</div>';
-  document.body.append(scrim, dr); ovOpen();
-  requestAnimationFrame(() => { scrim.classList.add('on'); dr.classList.add('on'); });
+  const src = lastPick && lastPick.isConnected && lastPick.dataset.player === id ? (lastPick.querySelector('.nm, .who > span, th.hn, td.name') || lastPick) : null;
+  if (src && canVT() && src.getBoundingClientRect().height < 80) {
+    src.style.viewTransitionName = 'pname';
+    const h = dr.querySelector('h2');
+    const t = vt('profile', () => { src.style.viewTransitionName = ''; document.body.append(scrim, dr); dr.classList.add('on', 'vt'); scrim.classList.add('on'); h.style.viewTransitionName = 'pname'; dr.style.viewTransitionName = 'pdrawer'; });
+    t.finished.finally(() => { h.style.viewTransitionName = ''; dr.style.viewTransitionName = ''; dr.classList.remove('vt'); });
+  } else {
+    document.body.append(scrim, dr);
+    requestAnimationFrame(() => { scrim.classList.add('on'); dr.classList.add('on'); });
+  }
+  ovOpen();
   S.fixed = false;
-  scrim.onclick = $('drClose').onclick = () => { closeOverlay(); if (S.fixed) { S.fixed = false; load(); } }; $('drClose').focus();
+  const xb = dr.querySelector('#drClose'); // may not be in the page yet while the opening motion starts
+  scrim.onclick = xb.onclick = () => { closeOverlay(); if (S.fixed) { S.fixed = false; load(); } }; requestAnimationFrame(() => xb.focus());
   api('getPlayerProfile', S.session, id, S.date).then(p => { S.profile = p; renderProfile(); }).catch(e => { if ($('drBody')) $('drBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>'; });
 }
 /* Closing a pop-up with unsaved work asks first: Save / Don't save / Keep editing.
@@ -1208,7 +1247,7 @@ function bindDash(){
   $('dpick').onchange = e => { const v = e.target.value; if (!v) return; if (v > S.data.today) { e.target.value = S.data.date; openPlan(v); } else load(v); };
   ['today', 'today2'].forEach(id => { if ($(id)) $(id).onclick = () => load(d.today); });
   $('settingsBtn').onclick = openSettings;
-  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab !== S.tab) vt('tab', () => setTab(b.dataset.tab)); });
   app.querySelector('.tabs').onkeydown = e => { const i = TABS.findIndex(t => t[0] === S.tab), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -9; if (j > -9) { const k = TABS[(j + TABS.length) % TABS.length][0]; setTab(k, {keepScroll: true}); $('t-' + k).focus(); e.preventDefault(); } };
   $('planBtn').onclick = () => openPlan();
   app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {

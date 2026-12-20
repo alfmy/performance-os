@@ -332,6 +332,31 @@ details.more>summary::before{content:'\203a';display:inline-block;margin-right:8
 details.more[open]>summary::before{transform:rotate(90deg)}
 body.dayload .wrap > :not(.head):not(.hist){opacity:.35;transition:opacity .15s .12s;pointer-events:none}
 .card.empty.partial svg{color:var(--muted)}
+/* ---- Motion (v0.7.20) ---- */
+.wrap{view-transition-name:day}
+.tabs button{position:relative}
+.tabs button[aria-selected="true"]{border-bottom-color:transparent}
+.tabs button[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:-2.5px;height:2.5px;background:var(--brand);border-radius:2px;view-transition-name:tabline}
+.drawer.vt,.scrim.vt{transition:none}
+html[data-vt]::view-transition-old(root),html[data-vt]::view-transition-new(root){animation:none}
+html[data-vt="profile"]::view-transition-old(day),html[data-vt="profile"]::view-transition-new(day){animation:none}
+html[data-vt="day-back"]::view-transition-old(day){animation:.16s ease-in both vtOutR}
+html[data-vt="day-back"]::view-transition-new(day){animation:.24s cubic-bezier(.2,.8,.2,1) both vtInL}
+html[data-vt="day-fwd"]::view-transition-old(day){animation:.16s ease-in both vtOutL}
+html[data-vt="day-fwd"]::view-transition-new(day){animation:.24s cubic-bezier(.2,.8,.2,1) both vtInR}
+html[data-vt="tab"]::view-transition-old(day){animation:.12s ease-in both vtFade}
+html[data-vt="tab"]::view-transition-new(day){animation:.2s ease-out both vtFadeIn}
+::view-transition-group(tabline){animation-duration:.24s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-group(pname){animation-duration:.26s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-new(pdrawer){animation:.24s cubic-bezier(.2,.8,.2,1) both vtPop}
+@keyframes vtOutR{to{opacity:0;transform:translateX(24px)}}
+@keyframes vtOutL{to{opacity:0;transform:translateX(-24px)}}
+@keyframes vtInL{from{opacity:0;transform:translateX(-24px)}}
+@keyframes vtInR{from{opacity:0;transform:translateX(24px)}}
+@keyframes vtFade{to{opacity:0}}
+@keyframes vtFadeIn{from{opacity:0}}
+@keyframes vtPop{from{opacity:0;transform:scale(.96)}}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 </style>
 </head>
 <body>

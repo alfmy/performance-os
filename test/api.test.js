@@ -93,7 +93,7 @@ test('staff setup, login, RPE release/close, rest day', () => {
 test('authorisation: no session / player token / tampered session is refused everywhere', () => {
   const { g, tok } = env();
   g.call('setupOwner', g.call('authStatus') && g.props.setupCode, 'o@c.nl', 'O', 'longpassword1');
-  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing', 'importHistory'];
+  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing', 'importHistory', 'getDashboards'];
   for (const f of fns) for (const bad of [undefined, '', tok(1), 'a'.repeat(64)]) assert.throws(() => g.call(f, bad, 'x'), /AUTH/, f);
 });
 

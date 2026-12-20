@@ -89,4 +89,19 @@ h2 .qq{width:18px;height:18px;font-size:11px}
 .sk{display:block;border-radius:8px;background:linear-gradient(90deg,var(--hover) 0,#f7f7f8 45%,var(--hover) 90%);background-size:300% 100%;animation:sk 1.3s linear infinite}
 @keyframes sk{from{background-position:100% 0}to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}}
+.fl{position:relative}
+.fl .field{padding-top:22px;padding-bottom:7px}
+.fl label{position:absolute;left:15px;top:14px;color:var(--muted);font-size:15px;pointer-events:none;transition:top .12s,font-size .12s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;right:12px}
+.fl .field:focus + label,.fl .field:not(:placeholder-shown) + label{top:6px;font-size:11.5px;font-weight:600;letter-spacing:.01em}
+.fl .field:-webkit-autofill + label{top:6px;font-size:11.5px;font-weight:600}
+/* Touch screens: every control at least 44 px high (Apple/Google minimum). */
+@media (pointer:coarse){
+  .btn,.btn.sm{min-height:44px}
+  .seg button,.tabs button{min-height:44px}
+  .datenav button,.datenav input{min-height:44px;min-width:44px}
+  .close{min-width:44px;min-height:44px}
+  .link{padding-top:10px;padding-bottom:10px}
+  .srow{min-height:44px}
+  select.field{min-height:44px}
+}
 </style>
