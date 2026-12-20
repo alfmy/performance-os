@@ -551,7 +551,7 @@ html[data-vt="tab"]::view-transition-new(day){animation:.2s ease-out both vtFade
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.22"};</script>
+<script>const BOOT = {"version":"0.7.23"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -875,12 +875,13 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</span>' + pill + hint + btn + '</div>';
-  }
-  return '<div class="ctl"><span class="lab">' + qtip('Day', 'Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</span><div class="seg" role="group" aria-label="Day type">'
+    rpeCtl = '<div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</span>' + pill + hint + btn + '</div>';
+  } else rpeCtl = '<div class="ctl"><span class="lab">RPE</span><span class="chip neutral">' + ICON.minus + 'Not on rest days</span></div>';
+  // Day sits at the right-hand end so the Training / Rest switch never moves when the RPE part changes.
+  return rpeCtl + '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('Day', 'Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
     + '<button type="button" data-day="rest" aria-pressed="' + (d.day.type === 'rest') + '" ' + dis + '>Rest</button></div>'
-    + '</div>' + rpeCtl;
+    + '</div>';
 }
 
 function kpis(d){
