@@ -1,5 +1,5 @@
 // Network first, so updates arrive immediately; cached copy only when offline.
-const CACHE = 'pos-0.7.14';
+const CACHE = 'pos-0.7.15';
 const SHELL = ['./', 'index.html', 'staff.html', 'icon-192.png', 'apple-touch-icon.png', 'logo.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -22,6 +22,8 @@ self.addEventListener('notificationclick', e => {
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
     const w = ws.find(x => x.url.indexOf(self.registration.scope) === 0 && x.url.indexOf('staff.html') < 0);
-    return w ? w.focus() : clients.openWindow(url); // an open app refreshes itself when it comes back into view
+    if (!w) return clients.openWindow(url);
+    w.postMessage({ type: 'reminder' }); // the open app shows its loading card and fetches the new screen
+    return w.focus();
   }));
 });
