@@ -82,18 +82,28 @@ test('staff setup, login, RPE release/close, rest day', () => {
   assert.match(g.call('checkinState', tok(6)).message, /closed/);
   assert.throws(() => g.call('submitCheckin', tok(6), { type: 'rpe', rpe: 4 }), /closed/);
 
+  const days0 = JSON.stringify(g.sheets.Days ? g.sheets.Days.data : null);
+  const st0 = JSON.stringify(g.call('checkinState', tok(7)));
+  const pv = g.call('previewDayType', S, 'rest');
+  assert.equal(JSON.stringify(g.sheets.Days ? g.sheets.Days.data : null), days0, 'preview writes nothing');
+  assert.equal(JSON.stringify(g.call('checkinState', tok(7))), st0, 'preview does not change the day');
+  assert.throws(() => g.call('previewDayType', S, 'holiday'), /Invalid day type/);
   d = g.call('setDayType', S, 'rest');
+  const strip = x => JSON.stringify(Object.assign({}, x, { day: Object.assign({}, x.day, { updated: 0, by: '', source: '' }) }));
+  assert.equal(strip(pv), strip(d), 'preview matches the real switch');
   assert.equal(g.call('checkinState', tok(7)).kind, 'rest');
   assert.equal(d.summary.wellbeingRequired, 0);
   assert.throws(() => g.call('setRpeStatus', S, 'open'), /training day/);
-  g.call('setDayType', S, 'training');
+  const pv2 = g.call('previewDayType', S, 'training');
+  d = g.call('setDayType', S, 'training');
+  assert.equal(strip(pv2), strip(d), 'preview matches switching back to training');
   assert.equal(g.call('checkinState', tok(7)).next, 'wellness');
 });
 
 test('authorisation: no session / player token / tampered session is refused everywhere', () => {
   const { g, tok } = env();
   g.call('setupOwner', g.call('authStatus') && g.props.setupCode, 'o@c.nl', 'O', 'longpassword1');
-  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing', 'importHistory', 'getDashboards'];
+  const fns = ['getDashboard', 'getPlayerProfile', 'setDayType', 'setRpeStatus', 'getPlayerLinks', 'getSystemInfo', 'listStaff', 'addStaff', 'removeStaff', 'staffMe', 'signOutEveryone', 'correctRpe', 'redoWellbeing', 'importHistory', 'getDashboards', 'previewDayType'];
   for (const f of fns) for (const bad of [undefined, '', tok(1), 'a'.repeat(64)]) assert.throws(() => g.call(f, bad, 'x'), /AUTH/, f);
 });
 

@@ -295,6 +295,11 @@ body:has(.drawer.on){overflow:hidden}
 .picks{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--card);padding:10px 12px;margin:8px 0;border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 24px -6px rgba(0,0,0,.18);font-weight:600}
 .picks span{flex:1}
 .list .li:last-child{border-bottom:0}
+.staffrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}.staffrow:last-child{border-bottom:0}
+.staffrow .who{flex:1 1 220px;min-width:0}.staffrow .nm{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.staffrow .nm b{font-size:15px}
+.staffrow .em{margin-top:2px;overflow-wrap:anywhere}.staffrow .act{display:flex;gap:6px;flex-wrap:wrap}
+.staffrow .sacts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-radius:14px;background:var(--bg2,rgba(0,0,0,.04))}
+.staffrow .sacts .rmv{margin-left:auto}
 .list .li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-height:700px) and (min-width:701px){.top-in{padding:8px 20px}.logo{font-size:16px}.logo .mark{height:38px}.logo small{display:none}}
 @media (max-width:980px){.kpis,.trends{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(3){box-shadow:inset 0 1px 0 var(--line)}.kpi:nth-child(4){box-shadow:inset 1px 0 0 var(--line),inset 0 1px 0 var(--line)}
@@ -323,6 +328,11 @@ body:has(.drawer.on){overflow:hidden}
 }
 .skk{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.skk .card{padding:18px}
 @media (max-width:700px){.skk{grid-template-columns:1fr 1fr}}
+.sktabs{display:flex;gap:10px;margin-bottom:18px}.sktabs .sk{display:inline-block;margin:0}
+.skrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.skrow:last-child{border-bottom:0}.skrow .sk{margin:0;flex:none}.skrow i{flex:1}
+.sktg{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:18px}@media (max-width:980px){.sktg{grid-template-columns:1fr}}
+.skcal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.skcal .sk{margin:0;border-radius:10px}
+@media (max-width:700px){.skrow .sk[style*="width:28px"]:nth-of-type(n+4),.skrow .sk[style*="width:18px"]:nth-of-type(n+9){display:none}}
 .live{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .live i{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 20%,transparent)}
 details.more{display:grid;gap:14px}
