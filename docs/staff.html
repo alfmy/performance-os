@@ -473,6 +473,11 @@ body:has(.drawer.on){overflow:hidden}
 .picks{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--card);padding:10px 12px;margin:8px 0;border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 24px -6px rgba(0,0,0,.18);font-weight:600}
 .picks span{flex:1}
 .list .li:last-child{border-bottom:0}
+.staffrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}.staffrow:last-child{border-bottom:0}
+.staffrow .who{flex:1 1 220px;min-width:0}.staffrow .nm{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.staffrow .nm b{font-size:15px}
+.staffrow .em{margin-top:2px;overflow-wrap:anywhere}.staffrow .act{display:flex;gap:6px;flex-wrap:wrap}
+.staffrow .sacts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-radius:14px;background:var(--bg2,rgba(0,0,0,.04))}
+.staffrow .sacts .rmv{margin-left:auto}
 .list .li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-height:700px) and (min-width:701px){.top-in{padding:8px 20px}.logo{font-size:16px}.logo .mark{height:38px}.logo small{display:none}}
 @media (max-width:980px){.kpis,.trends{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(3){box-shadow:inset 0 1px 0 var(--line)}.kpi:nth-child(4){box-shadow:inset 1px 0 0 var(--line),inset 0 1px 0 var(--line)}
@@ -501,6 +506,11 @@ body:has(.drawer.on){overflow:hidden}
 }
 .skk{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.skk .card{padding:18px}
 @media (max-width:700px){.skk{grid-template-columns:1fr 1fr}}
+.sktabs{display:flex;gap:10px;margin-bottom:18px}.sktabs .sk{display:inline-block;margin:0}
+.skrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.skrow:last-child{border-bottom:0}.skrow .sk{margin:0;flex:none}.skrow i{flex:1}
+.sktg{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:18px}@media (max-width:980px){.sktg{grid-template-columns:1fr}}
+.skcal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.skcal .sk{margin:0;border-radius:10px}
+@media (max-width:700px){.skrow .sk[style*="width:28px"]:nth-of-type(n+4),.skrow .sk[style*="width:18px"]:nth-of-type(n+9){display:none}}
 .live{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 .live i{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 20%,transparent)}
 details.more{display:grid;gap:14px}
@@ -541,7 +551,7 @@ html[data-vt="tab"]::view-transition-new(day){animation:.2s ease-out both vtFade
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.21"};</script>
+<script>const BOOT = {"version":"0.7.22"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
@@ -578,9 +588,9 @@ function floatLabels(root){
   });
 }
 new MutationObserver(() => floatLabels(document.body)).observe(document.body, { childList: true, subtree: true });
-const READS = { getDashboard: 1, getDashboards: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1 };
+const READS = { getDashboard: 1, getDashboards: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1, previewDayType: 1 };
 function api(fn, ...args){
-  if (!READS[fn] && typeof dayCache !== 'undefined') Object.keys(dayCache).forEach(k => delete dayCache[k]); // data changed: forget kept days
+  if (!READS[fn] && typeof dayCache !== 'undefined') { Object.keys(dayCache).forEach(k => delete dayCache[k]); alt = null; } // data changed: forget kept days
   return new Promise((resolve, reject) => {
     google.script.run.withSuccessHandler(resolve).withFailureHandler(err => {
       if (err && /^(Exception: |Error: )?AUTH$/.test(err.message)) { saveSession(null); toast('Please sign in again', true); boot(); return; }
@@ -688,7 +698,22 @@ function renderSetPw(token){
 /* ================= Dashboard ================= */
 
 // Skeletons: the shape of what's coming instead of a spinner.
-const SKEL_DASH = '<div class="skdash" aria-busy="true" aria-label="Loading squad"><div class="sk" style="height:64px;border-radius:0"></div><div class="wrap"><div class="sk" style="height:38px;width:340px;margin:26px 0 10px"></div><div class="sk" style="height:16px;width:240px;margin-bottom:28px"></div><div class="skk">' + '<div class="card"><span class="sk" style="height:14px;width:50%"></span><span class="sk" style="height:30px;width:40%;margin-top:14px"></span></div>'.repeat(4) + '</div><div class="card" style="margin-top:18px;padding:16px">' + '<span class="sk" style="height:16px;margin:12px 0"></span>'.repeat(8) + '</div></div></div>';
+// Skeletons shaped like the page that is about to appear: Overview, Squad or Trends.
+const sk = (h, w, x) => '<span class="sk" style="height:' + h + 'px' + (w ? ';width:' + w : '') + (x ? ';' + x : '') + '"></span>';
+function skelDash(tab){
+  const head = '<div class="sk" style="height:64px;border-radius:0"></div><div class="wrap">' + sk(38, '340px', 'margin:26px 0 10px;max-width:80%') + sk(16, '240px', 'margin-bottom:22px') + '<div class="sktabs">' + sk(30, '96px') + sk(30, '84px') + sk(30, '76px') + '</div>';
+  let body;
+  if (tab === 'squad') body = '<div class="card" style="padding:14px 16px"><div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:14px">' + sk(36, '160px') + sk(36, '300px', 'max-width:40%') + sk(36, '200px', 'max-width:30%') + '</div>'
+    + ('<div class="skrow">' + sk(16, '22%') + sk(24, '70px', 'border-radius:99px') + '<span style="flex:1;display:flex;justify-content:space-around">' + sk(14, '28px').repeat(8) + '</span></div>').repeat(10) + '</div>';
+  else if (tab === 'trends') body = '<div class="skk">' + ('<div class="card">' + sk(14, '55%') + sk(26, '35%', 'margin-top:12px') + sk(90, '', 'margin-top:14px') + '</div>').repeat(4) + '</div>'
+    + '<div class="card" style="margin-top:18px;padding:16px">' + ('<div class="skrow">' + sk(14, '18%') + '<i></i>' + sk(18, '18px').repeat(14) + '</div>').repeat(8) + '</div>';
+  else body = '<div class="skk">' + ('<div class="card">' + sk(14, '50%') + sk(30, '40%', 'margin-top:14px') + '</div>').repeat(4) + '</div>'
+    + '<div class="sktg"><div class="card" style="padding:16px">' + sk(18, '40%', 'margin-bottom:12px') + ('<div class="skrow">' + sk(36, '36px', 'border-radius:50%') + '<span style="flex:1">' + sk(14, '45%') + sk(12, '70%', 'margin-top:8px') + '</span></div>').repeat(5) + '</div>'
+    + '<div class="card" style="padding:16px">' + sk(18, '50%', 'margin-bottom:14px') + sk(12, '90%', 'margin:10px 0') .repeat(6) + '</div></div>';
+  return '<div class="skdash" aria-busy="true" aria-label="Loading">' + head + body + '</div></div>';
+}
+const SKEL_PLAN = '<div aria-busy="true" aria-label="Loading">' + sk(16, '45%', 'margin-bottom:14px') + '<div class="skcal">' + sk(70).repeat(35) + '</div><div class="card" style="padding:16px;margin-top:14px">' + sk(16, '40%') + sk(40, '', 'margin-top:12px') + '</div></div>';
+const SKEL_PROFILE = '<div aria-busy="true" aria-label="Loading"><div style="display:flex;gap:8px;margin-bottom:14px">' + sk(28, '90px', 'border-radius:99px') + sk(28, '120px', 'border-radius:99px') + '</div>' + ('<div class="card" style="padding:16px;margin-bottom:12px">' + sk(14, '35%') + sk(110, '', 'margin-top:12px') + '</div>').repeat(2) + '<div class="card" style="padding:16px">' + sk(12, '', 'margin:8px 0').repeat(5) + '</div></div>';
 const SKEL_PANEL = '<div aria-busy="true" aria-label="Loading">' + '<div class="card" style="padding:18px;margin-bottom:12px"><span class="sk" style="height:16px;width:40%"></span><span class="sk" style="height:12px;width:90%;margin-top:14px"></span><span class="sk" style="height:12px;width:70%;margin-top:8px"></span></div>'.repeat(3) + '</div>';
 const hhmm = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 // Days already looked at (and the day before the one on screen) are kept, so moving between days is instant.
@@ -713,7 +738,7 @@ function load(date){
   const hit = date && dayCache[date];
   const dir = () => S.data && date && date !== S.data.date ? (date < S.data.date ? 'day-back' : 'day-fwd') : '';
   if (hit) { const k = dir(); const go = () => { S.data = hit; S.date = hit.date; S.user = hit.user; render(); }; k ? vt(k, go) : go(); prefetch(); if (!hit.isToday) return Promise.resolve(); }
-  else if (!S.data) app.innerHTML = SKEL_DASH;
+  else if (!S.data) app.innerHTML = skelDash(S.tab);
   else if (date) showLoadingDay(date);
   return api('getDashboard', S.session, date).then(d => {
     if (wantDate !== date) { if (!d.isToday) dayCache[d.date] = d; return; } // a later click won
@@ -728,9 +753,20 @@ function showLoadingDay(date){
   if ($('dpick')) $('dpick').value = date;
   document.body.classList.add('dayload');
 }
+// Today as it would look with the other day type, fetched quietly, so Training / Rest switches at once.
+let alt = null, dayBusy = false;
+function prepAlt(){
+  const d = S.data;
+  if (!d || !d.isToday || dayBusy) return;
+  const type = d.day.type === 'rest' ? 'training' : 'rest';
+  if (alt && alt.date === d.date && alt.type === type && Date.now() - alt.t < 5 * 60000) return;
+  const t = Date.now();
+  api('previewDayType', S.session, type).then(x => { if (!dayBusy && S.data && S.data.date === x.date) alt = { date: x.date, type: type, d: x, t: t }; }).catch(() => {});
+}
 // Quietly fetch the 7 days before the one on screen, in one request, so skipping back through days is instant.
 function prefetch(){
   document.body.classList.remove('dayload');
+  setTimeout(prepAlt, 900);
   if (prefetching) return;
   const want = [];
   for (let i = 1; i <= 7; i++) { const d = addDays(S.data.date, -i); if (!dayCache[d] && (!S.data.firstDate || d >= addDays(S.data.firstDate, -1))) want.push(d); }
@@ -769,8 +805,8 @@ function render(){
     + '<div class="panel" id="p-squad"' + (S.tab === 'squad' ? '' : ' hidden') + '>'
     + '<section class="sec card" style="padding:0;overflow:hidden" id="squadSec"><div class="sec-h" style="padding:12px 12px 4px;justify-content:flex-end"><div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-zview="0" aria-pressed="' + !S.zview + '">Answers</button><button type="button" data-zview="1" aria-pressed="' + !!S.zview + '" title="How each answer compares with the player\u2019s own last 28 days">Z-scores</button></div>' + filters(d) + '<input class="search" id="q" type="search" placeholder="Search players" value="' + esc(S.q) + '" aria-label="Search players"></div></div><div class="tbl" id="tbl"></div></section></div>'
     + '<div class="panel" id="p-trends"' + (S.tab === 'trends' ? '' : ' hidden') + '>'
-    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section>'
-    + '<section class="sec"><div class="sec-h"><h2>Squad trends</h2></div><div class="trends" id="trends"></div></section></div>'
+    + '<section class="sec" id="trSec"><div class="sec-h"><h2>Squad trends</h2><div class="tools"><div class="seg" role="group" aria-label="Range">' + [7,14,28].map(n => '<button type="button" data-range="' + n + '" aria-pressed="' + (S.range === n) + '">' + n + ' days</button>').join('') + '</div></div></div><div class="trends" id="trends"></div></section>'
+    + '<section class="sec" id="hmSec"><div class="sec-h"><h2>Squad at a glance</h2><div class="tools"><button type="button" class="btn secondary" id="expBtn" aria-haspopup="menu" title="The 7 days up to the selected date">Weekly report</button></div></div><div class="card hmap" id="hmap"></div></section></div>'
     + '<p class="tiny muted foot" style="text-align:center">Signed in as ' + esc(S.user.name) + ' \u00b7 v' + esc(d.version) + '</p>'
     + '</div>';
   document.body.dataset.view = S.tab;
@@ -1234,7 +1270,7 @@ function openProfile(id){
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
   const row = S.data.rows.find(r => r.id === id);
-  dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody">' + SKEL_PANEL + '</div>';
+  dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody">' + SKEL_PROFILE + '</div>';
   const src = lastPick && lastPick.isConnected && lastPick.dataset.player === id ? (lastPick.querySelector('.nm, .who > span, th.hn, td.name') || lastPick) : null;
   if (src && canVT() && src.getBoundingClientRect().height < 80) {
     src.style.viewTransitionName = 'pname';
@@ -1447,7 +1483,7 @@ function openPlan(day){
   closeOverlay();
   const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer wide'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
-  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody">' + SKEL_PANEL + '</div>';
+  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody">' + SKEL_PLAN + '</div>';
   document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
@@ -1670,10 +1706,11 @@ function openSettings(){
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>' + esc(S.user.name) + '</h3><p class="muted small">' + esc(S.user.email) + ' \u00b7 ' + (owner ? 'Owner' : admin ? 'Admin' : 'Staff') + '</p></div><div style="display:flex;gap:6px">' + (window.driver ? '<button class="btn secondary sm" id="tourAgain">Tour</button>' : '') + '<button class="btn secondary sm" id="logout">Sign out</button></div></div></div>'
     + '<div class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px"><h3>' + qtip('Players', 'Each player has a private link: anyone with it can submit as that player. If a link is shared by mistake, use Reset link \u2014 the old one stops working.') + '</h3><button class="btn sm" id="loadLinks">Manage players</button></div><div class="list" id="links"><p class="muted small">Add players, switch them off, and copy or reset their links.</p></div></div>'
     + '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Reminders', 'Players who turn on reminders in their app get a phone notification when a questionnaire opens, and again 15 minutes before it closes if they haven\u2019t answered. Times come from the Plan.') + '</h3><div id="remindBox"><span class="spinner"></span></div></div>'
-    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Staff access', 'Admins can add staff and send invite and password-reset links, so someone can help when the owner is away. Only the owner makes admins.') + '</h3><div class="list" id="staff"><span class="spinner"></span></div>'
-      + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sFirst" placeholder="First name" required autocomplete="off"><input class="field" id="sLast" placeholder="Surname" autocomplete="off"></div><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off" style="margin-top:8px">'
+    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Staff access', 'Admins can add staff and send invite and password-reset links, so someone can help when the owner is away. Only the owner makes admins.') + '</h3><div class="list" id="staff"><span class="sk" style="height:44px;margin:8px 0"></span><span class="sk" style="height:44px;margin:8px 0"></span></div>'
+      + '<button type="button" class="btn secondary sm" id="sAdd" style="margin-top:12px" aria-expanded="false">+ Add staff member</button>'
+      + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:12px" hidden><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sFirst" placeholder="First name" required autocomplete="off"><input class="field" id="sLast" placeholder="Surname" autocomplete="off"></div><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off" style="margin-top:8px">'
       + '<details style="margin-top:8px"><summary class="link small" style="cursor:pointer">Or set a temporary password yourself</summary><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" style="margin-top:8px" autocomplete="off"></details>'
-      + '<button class="btn sm" id="sGo" style="margin-top:10px">Add and share invite</button><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
+      + '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="sGo">Add and share invite</button><button type="button" class="btn ghost sm" id="sCancel">Cancel</button></div><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
     + (admin ? '<details class="more"' + (S.moreOpen ? ' open' : '') + '><summary>More settings</summary>' : '')
     + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Import past check-ins', 'Adds answers from the old system so z-scores work straight away. Days a player already has in the app are left alone. Stress, pain and able-to-train weren\u2019t in the old export, so they stay empty.') + '</h3><p class="muted small" style="margin-bottom:8px">Excel or CSV with Player, Date, Sleep Quality, Sleep Duration, Fatigue and RPE columns.</p><input type="file" id="impFile" accept=".xlsx,.csv,text/csv"><div id="impBox" aria-live="polite"></div></div>' : '')
@@ -1764,13 +1801,25 @@ function openSettings(){
   }
   $('pwForm').onsubmit = ev => { ev.preventDefault(); api('changePassword', S.session, $('pw0').value, $('pw1').value).then(() => { toast('Password updated'); $('pwForm').reset(); $('pwErr').textContent = ''; }).catch(e => $('pwErr').textContent = e.message); };
   if (admin) {
-    const showStaff = l => { if (!$('staff')) return; $('staff').innerHTML = l.map(u => '<div class="li"><span><b>' + esc(u.name) + '</b> <span class="muted small">' + esc(u.email) + '</span></span>' + (u.email === S.user.email ? '<span class="chip neutral">' + (u.role === 'owner' ? 'Owner' : 'Admin') + ' \u00b7 you</span>' : (u.role === 'owner' ? '<span class="chip neutral">Owner</span>' : u.role === 'admin' ? '<span class="chip neutral">Admin</span>' : '') + (u.pending ? '<span class="chip warn">Not set up yet</span><button class="btn ghost sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>') + (owner && u.role !== 'owner' ? '<button class="btn ghost sm" data-role="' + esc(u.email) + '" data-to="' + (u.role === 'admin' ? 'staff' : 'admin') + '">' + (u.role === 'admin' ? 'Remove admin' : 'Make admin') + '</button>' : '') + (u.role === 'owner' || (u.role === 'admin' && !owner) ? '' : '<button class="btn ghost sm" data-rm="' + esc(u.email) + '">Remove</button>')) + '</div>').join('');
+    const showStaff = l => { if (!$('staff')) return; $('staff').innerHTML = l.map(u => {
+        const me = u.email === S.user.email, role = u.role === 'owner' ? 'Owner' : u.role === 'admin' ? 'Admin' : '';
+        const acts = me ? [] : [
+          u.pending ? '' : '<button class="btn ghost sm" data-slink="' + esc(u.email) + '">Reset password</button>',
+          owner && u.role !== 'owner' ? '<button class="btn ghost sm" data-role="' + esc(u.email) + '" data-to="' + (u.role === 'admin' ? 'staff' : 'admin') + '">' + (u.role === 'admin' ? 'Remove admin' : 'Make admin') + '</button>' : '',
+          u.role === 'owner' || (u.role === 'admin' && !owner) ? '' : '<button class="btn ghost sm rmv" data-rm="' + esc(u.email) + '">Remove access</button>'].filter(Boolean);
+        return '<div class="staffrow"><div class="who"><div class="nm"><b>' + esc(u.name) + '</b>' + (me ? '<span class="chip neutral">You' + (role ? ' \u00b7 ' + role : '') + '</span>' : role ? '<span class="chip neutral">' + role + '</span>' : '') + (u.pending ? '<span class="chip warn">Invite not accepted</span>' : '') + '</div><div class="em muted small">' + esc(u.email) + '</div></div>'
+          + '<div class="act">' + (u.pending && !me ? '<button class="btn secondary sm" data-slink="' + esc(u.email) + '">Share invite</button>' : '') + (acts.length ? '<button class="btn ghost sm" data-more aria-expanded="false" aria-label="Manage ' + esc(u.name) + '">Manage</button>' : '') + '</div>'
+          + (acts.length ? '<div class="sacts" hidden>' + acts.join('') + '</div>' : '') + '</div>';
+      }).join('');
+      $('staff').querySelectorAll('[data-more]').forEach(b => b.onclick = () => { const r = b.closest('.staffrow'), x = r.querySelector('.sacts'), open = x.hidden; $('staff').querySelectorAll('.sacts').forEach(y => { y.hidden = true; }); $('staff').querySelectorAll('[data-more]').forEach(y => y.setAttribute('aria-expanded', 'false')); x.hidden = !open; b.setAttribute('aria-expanded', String(open)); });
       $('staff').querySelectorAll('[data-role]').forEach(b => b.onclick = () => { const to = b.dataset.to; if (to === 'admin' && !confirm('Make ' + b.dataset.role + ' an admin? They can add and remove staff and send password-reset links, including for you.')) return; b.disabled = true; api('setStaffRole', S.session, b.dataset.role, to).then(l => { showStaff(l); toast(to === 'admin' ? 'Now an admin' : 'Back to staff'); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
       $('staff').querySelectorAll('[data-slink]').forEach(b => b.onclick = () => {
         if (b.textContent === 'Reset password' && !confirm('Make a reset link for ' + b.dataset.slink + '? Their current password keeps working until they use it.')) return;
         b.disabled = true; api('staffLink', S.session, b.dataset.slink).then(k => { b.disabled = false; shareStaffLink(k, b); }).catch(e => { b.disabled = false; toast(e.message, true); }); });
       $('staff').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirm('Remove access for ' + b.dataset.rm + '?')) api('removeStaff', S.session, b.dataset.rm).then(l => { showStaff(l); toast('Access removed'); }); }); };
     api('listStaff', S.session).then(showStaff);
+    const addOpen = on => { $('addStaff').hidden = !on; $('sAdd').hidden = on; $('sAdd').setAttribute('aria-expanded', String(on)); if (on) $('sFirst').focus(); else { $('addStaff').reset(); $('sErr').textContent = ''; } };
+    $('sAdd').onclick = () => addOpen(true); $('sCancel').onclick = () => addOpen(false);
     $('addStaff').onsubmit = ev => { ev.preventDefault(); const pw = $('sPw').value, em = $('sEmail').value; $('sGo').disabled = true; api('addStaff', S.session, em, ($('sFirst').value.trim() + ' ' + $('sLast').value.trim()).trim(), pw).then(l => { showStaff(l); $('addStaff').reset(); $('sErr').textContent = ''; if (pw) return toast('Staff member added \u2014 send them their password');
       const nu = l.find(u => u.link), nb = nu && $('staff').querySelector('[data-slink="' + nu.email + '"]'); toast('Added \u2014 now send ' + (nu ? nu.name.split(' ')[0] : 'them') + ' the invite'); if (nu && nb) shareStaffLink(nu.link, nb); }).catch(e => $('sErr').textContent = e.message).finally(() => $('sGo').disabled = false); };
   }
@@ -1795,13 +1844,19 @@ function bindDash(){
   app.querySelector('.tabs').onkeydown = e => { const i = TABS.findIndex(t => t[0] === S.tab), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -9; if (j > -9) { const k = TABS[(j + TABS.length) % TABS.length][0]; setTab(k, {keepScroll: true}); $('t-' + k).focus(); e.preventDefault(); } };
   $('planBtn').onclick = () => openPlan();
   app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
-    if (b.getAttribute('aria-pressed') === 'true') return;
-    b.disabled = true;
-    api('setDayType', S.session, b.dataset.day).then(x => { S.data = x; render(); toast(b.dataset.day === 'rest' ? 'Rest day set \u2014 players see no check-in' : 'Training day set'); }).catch(e => { toast(e.message, true); render(); });
+    if (b.getAttribute('aria-pressed') === 'true' || dayBusy) return;
+    const want = b.dataset.day, before = S.data, ready = alt && alt.date === before.date && alt.type === want ? alt.d : null;
+    dayBusy = true; alt = null;
+    // Show the result at once: the ready-made view if we have it, otherwise flip the switch and fade the page.
+    if (ready) { S.data = ready; render(); }
+    else { b.parentNode.querySelectorAll('[data-day]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); document.body.classList.add('dayload'); }
+    toast(want === 'rest' ? 'Rest day set \u2014 players see no check-in' : 'Training day set');
+    api('setDayType', S.session, want).then(x => { dayBusy = false; document.body.classList.remove('dayload'); if (S.data.isToday) { S.data = x; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); } prepAlt(); })
+      .catch(e => { dayBusy = false; document.body.classList.remove('dayload'); if (S.data.isToday) { S.data = before; render(); } toast(e.message + ' \u2014 day type not changed', true); prepAlt(); });
   });
   app.querySelectorAll('[data-rpe]').forEach(b => b.onclick = () => {
     b.disabled = true; b.innerHTML = '<span class="spinner" style="width:14px;height:14px"></span>';
-    api('setRpeStatus', S.session, b.dataset.rpe).then(x => { S.data = x; render(); toast(b.dataset.rpe === 'open' ? 'RPE released \u2014 players now see the RPE question' : 'RPE closed'); }).catch(e => { toast(e.message, true); render(); });
+    api('setRpeStatus', S.session, b.dataset.rpe).then(x => { S.data = x; render(); prepAlt(); toast(b.dataset.rpe === 'open' ? 'RPE released \u2014 players now see the RPE question' : 'RPE closed'); }).catch(e => { toast(e.message, true); render(); });
   });
   app.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
     const g = b.dataset.goto;
@@ -1827,8 +1882,8 @@ function bindDash(){
 
 // Refresh today's view every 60s while visible (new check-ins appear without reloading).
 setInterval(() => {
-  if (S.data && S.data.isToday && document.visibilityState === 'visible' && !$('drawer') && S.session)
-    api('getDashboard', S.session, S.data.date).then(d => { S.data = d; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); }).catch(() => {});
+  if (S.data && S.data.isToday && document.visibilityState === 'visible' && !$('drawer') && S.session && !dayBusy)
+    api('getDashboard', S.session, S.data.date).then(d => { if (dayBusy || !S.data.isToday) return; S.data = d; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); prepAlt(); }).catch(() => {});
 }, 60000);
 
 boot();
