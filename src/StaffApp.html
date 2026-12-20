@@ -36,7 +36,7 @@ function floatLabels(root){
 new MutationObserver(() => floatLabels(document.body)).observe(document.body, { childList: true, subtree: true });
 const READS = { getDashboard: 1, getDashboards: 1, getPlayerProfile: 1, getPlan: 1, listPlayers: 1, getPushInfo: 1, listStaff: 1, staffMe: 1, authStatus: 1, getSystemInfo: 1, getPlayerLinks: 1, exportWeek: 1, previewDayType: 1 };
 function api(fn, ...args){
-  if (!READS[fn] && typeof dayCache !== 'undefined') { Object.keys(dayCache).forEach(k => delete dayCache[k]); alt = null; } // data changed: forget kept days
+  if (!READS[fn] && typeof dayCache !== 'undefined') { Object.keys(dayCache).forEach(k => delete dayCache[k]); if (fn !== 'setDayType') dayViews = {}; } // data changed: forget kept days
   return new Promise((resolve, reject) => {
     google.script.run.withSuccessHandler(resolve).withFailureHandler(err => {
       if (err && /^(Exception: |Error: )?AUTH$/.test(err.message)) { saveSession(null); toast('Please sign in again', true); boot(); return; }
@@ -53,21 +53,22 @@ const fmtDay = (d, opts) => { const [y,m,dd] = d.split('-').map(Number); return 
 const shortDay = d => fmtDay(d, {weekday:'short', day:'numeric', month:'short'});
 function addDays(d, n){ const [y,m,dd] = d.split('-').map(Number); return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10); }
 // Quiet help: plain label; a small "?" fades in on hover (always shown faintly on touch). Floating UI places the bubble.
-const qtip = (label, t) => '<span class="qh" tabindex="0" role="button" data-help="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '<i class="qq" aria-hidden="true">?</i></span>';
+const qtip = (label, t) => '<span class="qh" tabindex="0" role="button" data-title="' + esc(String(label).replace(/<[^>]*>/g, '')) + '" data-help="' + esc(t) + '" aria-label="' + esc(label + ': ' + t) + '">' + label + '<i class="qq" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r=".95" fill="currentColor"/></svg></i></span>';
 
 // Help bubbles: hover or keyboard focus on desktop, tap on phones. Sort buttons keep sorting on tap.
 const helpBox = (() => { const b = document.createElement('div'); b.className = 'helpbox'; b.setAttribute('role', 'tooltip'); b.hidden = true; document.body.appendChild(b); return b; })();
 let helpRef = null, helpBy = '';
 function showHelp(el, by){
   if (!el || !el.dataset.help) return;
-  helpRef = el; helpBy = by || 'hover'; helpBox.textContent = el.dataset.help; helpBox.hidden = false; el.classList.add('on');
+  helpRef = el; helpBy = by || 'hover'; helpBox.innerHTML = (el.dataset.title ? '<b>' + esc(el.dataset.title) + '</b>' : '') + '<span>' + esc(el.dataset.help) + '</span>'; helpBox.hidden = false; el.classList.add('on');
   const F = window.FloatingUIDOM;
   if (!F) { const r = el.getBoundingClientRect(); helpBox.style.left = Math.max(8, Math.min(r.left, innerWidth - helpBox.offsetWidth - 8)) + 'px'; helpBox.style.top = (r.bottom + 8) + 'px'; return; }
-  F.computePosition(el, helpBox, { strategy: 'fixed', placement: 'top', middleware: [F.offset(8), F.flip({ padding: 8 }), F.shift({ padding: 8 })] })
+  F.computePosition(el, helpBox, { strategy: 'fixed', placement: 'bottom-start', middleware: [F.offset(8), F.flip({ padding: 8 }), F.shift({ padding: 8 })] })
     .then(({ x, y }) => { if (helpRef === el) { helpBox.style.left = x + 'px'; helpBox.style.top = y + 'px'; } });
 }
 function hideHelp(){ if (helpRef) helpRef.classList.remove('on'); helpRef = null; helpBox.hidden = true; }
-document.addEventListener('mouseover', e => { if (!matchMedia('(hover:hover)').matches) return; const t = e.target.closest('.qh'); if (t && t !== helpRef) showHelp(t); else if (!t && helpRef && helpBy === 'hover') hideHelp(); });
+let helpTimer = 0;
+document.addEventListener('mouseover', e => { if (!matchMedia('(hover:hover)').matches) return; const t = e.target.closest('.qh'); clearTimeout(helpTimer); if (t && t !== helpRef) helpTimer = setTimeout(() => showHelp(t), 350); else if (!t && helpRef && helpBy === 'hover') hideHelp(); });
 document.addEventListener('focusin', e => { const t = e.target.closest('.qh'); if (t) showHelp(t); });
 document.addEventListener('focusout', e => { if (e.target.closest('.qh')) hideHelp(); });
 document.addEventListener('scroll', hideHelp, true);
@@ -199,27 +200,47 @@ function showLoadingDay(date){
   if ($('dpick')) $('dpick').value = date;
   document.body.classList.add('dayload');
 }
-// Today as it would look with the other day type, fetched quietly, so Training / Rest switches at once.
-let alt = null, dayBusy = false;
+// Today under each day type, kept ready so Training / Rest switches at once, both ways.
+// dayViews.training / dayViews.rest = { d: dashboard, t: fetched at }. dayWant = the type the user last picked.
+let dayViews = {}, dayWant = null, daySaving = false;
+function keepDayView(d){ if (d && d.isToday) dayViews[d.day.type] = { d: d, t: Date.now() }; }
 function prepAlt(){
   const d = S.data;
-  if (!d || !d.isToday || dayBusy) return;
-  const type = d.day.type === 'rest' ? 'training' : 'rest';
-  if (alt && alt.date === d.date && alt.type === type && Date.now() - alt.t < 5 * 60000) return;
-  const t = Date.now();
-  api('previewDayType', S.session, type).then(x => { if (!dayBusy && S.data && S.data.date === x.date) alt = { date: x.date, type: type, d: x, t: t }; }).catch(() => {});
+  if (!d || !d.isToday || daySaving) return;
+  keepDayView(d);
+  const type = d.day.type === 'rest' ? 'training' : 'rest', v = dayViews[type];
+  if (v && v.d.date === d.date && Date.now() - v.t < 5 * 60000) return;
+  api('previewDayType', S.session, type).then(x => { if (S.data && S.data.date === x.date && !(dayViews[type] && dayViews[type].t > Date.now() - 1000)) dayViews[type] = { d: x, t: Date.now() }; }).catch(() => {});
+}
+// Save the most recent choice. A second tap while saving just changes what is saved next.
+function saveDayType(){
+  daySaving = true;
+  const t = dayWant;
+  api('setDayType', S.session, t).then(x => {
+    dayViews = {}; keepDayView(x);
+    if (dayWant !== t) return saveDayType();
+    daySaving = false; document.body.classList.remove('daysave');
+    if (S.data.isToday) { S.data = x; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); }
+    prepAlt();
+  }).catch(e => {
+    daySaving = false; dayWant = null; document.body.classList.remove('daysave'); dayViews = {};
+    toast(e.message + ' \u2014 day type not changed. Showing the saved day.', true);
+    if (S.data.isToday) load(S.data.date);
+  });
 }
 // Quietly fetch the 7 days before the one on screen, in one request, so skipping back through days is instant.
 function prefetch(){
   document.body.classList.remove('dayload');
-  setTimeout(prepAlt, 900);
+  prepAlt(); // first: the other day type, so Training / Rest is instant
   if (prefetching) return;
   const want = [];
   for (let i = 1; i <= 7; i++) { const d = addDays(S.data.date, -i); if (!dayCache[d] && (!S.data.firstDate || d >= addDays(S.data.firstDate, -1))) want.push(d); }
   if (!want.length) return;
   prefetching = true;
-  setTimeout(() => api('getDashboards', S.session, want).then(list => { list.forEach(d => { dayCache[d.date] = d; }); })
-    .catch(() => {}).finally(() => { prefetching = false; if (S.data && !dayCache[addDays(S.data.date, -1)]) prefetch(); }), 300);
+  // The nearest two days first (one quick request), then the rest of the week.
+  const batch = want.length > 2 ? want.slice(0, 2) : want;
+  setTimeout(() => api('getDashboards', S.session, batch).then(list => { list.forEach(d => { dayCache[d.date] = d; }); prefetching = false; if (S.data) prefetch(); })
+    .catch(() => { prefetching = false; }), 300);
 }
 
 function render(){
@@ -321,10 +342,10 @@ function controls(d){
       : '<button class="btn sm" data-rpe="open" ' + dis + '>Release RPE</button>';
     const nx = d.day.next;
     const hint = nx ? '<span class="small muted" style="white-space:nowrap">' + (nx.action === 'open' ? 'Opens' : 'Closes') + ' automatically at <b class="num" style="color:var(--text)">' + esc(nx.at) + '</b></span>' : '';
-    rpeCtl = '<div class="ctl"><span class="lab">' + qtip('RPE', 'Release RPE after training: players\u2019 links switch to the RPE question automatically and the morning check-in closes. Close it when you\u2019re done collecting. Set automatic times under Plan.') + '</span>' + pill + hint + btn + '</div>';
+    rpeCtl = '<div class="ctl"><span class="lab">RPE</span>' + pill + hint + btn + '</div>';
   } else rpeCtl = '<div class="ctl"><span class="lab">RPE</span><span class="chip neutral">' + ICON.minus + 'Not on rest days</span></div>';
   // Day sits at the right-hand end so the Training / Rest switch never moves when the RPE part changes.
-  return rpeCtl + '<span class="cdiv"></span><div class="ctl"><span class="lab">' + qtip('Day', 'Rest day: players see \u201cno check-in needed\u201d and compliance isn\u2019t counted.') + '</span><div class="seg" role="group" aria-label="Day type">'
+  return rpeCtl + '<span class="cdiv"></span><div class="ctl"><span class="lab">Day</span><div class="seg" role="group" aria-label="Day type">'
     + '<button type="button" data-day="training" aria-pressed="' + (d.day.type === 'training') + '" ' + dis + '>Training</button>'
     + '<button type="button" data-day="rest" aria-pressed="' + (d.day.type === 'rest') + '" ' + dis + '>Rest</button></div>'
     + '</div>';
@@ -1291,15 +1312,15 @@ function bindDash(){
   app.querySelector('.tabs').onkeydown = e => { const i = TABS.findIndex(t => t[0] === S.tab), j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -9; if (j > -9) { const k = TABS[(j + TABS.length) % TABS.length][0]; setTab(k, {keepScroll: true}); $('t-' + k).focus(); e.preventDefault(); } };
   $('planBtn').onclick = () => openPlan();
   app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
-    if (b.getAttribute('aria-pressed') === 'true' || dayBusy) return;
-    const want = b.dataset.day, before = S.data, ready = alt && alt.date === before.date && alt.type === want ? alt.d : null;
-    dayBusy = true; alt = null;
-    // Show the result at once: the ready-made view if we have it, otherwise flip the switch and fade the page.
-    if (ready) { S.data = ready; render(); }
-    else { b.parentNode.querySelectorAll('[data-day]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); document.body.classList.add('dayload'); }
+    const want = b.dataset.day;
+    if (b.getAttribute('aria-pressed') === 'true') return;
+    const v = dayViews[want];
+    // Show the result at once: the ready-made view if we have one, otherwise flip the switch and keep the page as it is.
+    if (v && v.d.date === S.data.date) { keepDayView(S.data); S.data = v.d; render(); }
+    else { b.parentNode.querySelectorAll('[data-day]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); document.body.classList.add('daysave'); }
     toast(want === 'rest' ? 'Rest day set \u2014 players see no check-in' : 'Training day set');
-    api('setDayType', S.session, want).then(x => { dayBusy = false; document.body.classList.remove('dayload'); if (S.data.isToday) { S.data = x; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); } prepAlt(); })
-      .catch(e => { dayBusy = false; document.body.classList.remove('dayload'); if (S.data.isToday) { S.data = before; render(); } toast(e.message + ' \u2014 day type not changed', true); prepAlt(); });
+    dayWant = want;
+    if (!daySaving) saveDayType();
   });
   app.querySelectorAll('[data-rpe]').forEach(b => b.onclick = () => {
     b.disabled = true; b.innerHTML = '<span class="spinner" style="width:14px;height:14px"></span>';
@@ -1329,8 +1350,8 @@ function bindDash(){
 
 // Refresh today's view every 60s while visible (new check-ins appear without reloading).
 setInterval(() => {
-  if (S.data && S.data.isToday && document.visibilityState === 'visible' && !$('drawer') && S.session && !dayBusy)
-    api('getDashboard', S.session, S.data.date).then(d => { if (dayBusy || !S.data.isToday) return; S.data = d; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); prepAlt(); }).catch(() => {});
+  if (S.data && S.data.isToday && document.visibilityState === 'visible' && !$('drawer') && S.session && !daySaving)
+    api('getDashboard', S.session, S.data.date).then(d => { if (daySaving || !S.data.isToday) return; S.data = d; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); prepAlt(); }).catch(() => {});
 }, 60000);
 
 boot();

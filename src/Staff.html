@@ -341,6 +341,7 @@ details.more>summary::-webkit-details-marker{display:none}
 details.more>summary::before{content:'\203a';display:inline-block;margin-right:8px;transition:transform .15s}
 details.more[open]>summary::before{transform:rotate(90deg)}
 body.dayload .wrap > :not(.head):not(.hist){opacity:.35;transition:opacity .15s .12s;pointer-events:none}
+body.daysave [data-day][aria-pressed="true"]{animation:dsave 1s ease-in-out infinite alternate}@keyframes dsave{to{opacity:.55}}
 .card.empty.partial svg{color:var(--muted)}
 /* ---- Motion (v0.7.20) ---- */
 .wrap{view-transition-name:day}
