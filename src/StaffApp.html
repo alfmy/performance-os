@@ -127,12 +127,16 @@ function renderSetPw(token){
 
 /* ================= Dashboard ================= */
 
+// Skeletons: the shape of what's coming instead of a spinner.
+const SKEL_DASH = '<div class="skdash" aria-busy="true" aria-label="Loading squad"><div class="sk" style="height:64px;border-radius:0"></div><div class="wrap"><div class="sk" style="height:38px;width:340px;margin:26px 0 10px"></div><div class="sk" style="height:16px;width:240px;margin-bottom:28px"></div><div class="skk">' + '<div class="card"><span class="sk" style="height:14px;width:50%"></span><span class="sk" style="height:30px;width:40%;margin-top:14px"></span></div>'.repeat(4) + '</div><div class="card" style="margin-top:18px;padding:16px">' + '<span class="sk" style="height:16px;margin:12px 0"></span>'.repeat(8) + '</div></div></div>';
+const SKEL_PANEL = '<div aria-busy="true" aria-label="Loading">' + '<div class="card" style="padding:18px;margin-bottom:12px"><span class="sk" style="height:16px;width:40%"></span><span class="sk" style="height:12px;width:90%;margin-top:14px"></span><span class="sk" style="height:12px;width:70%;margin-top:8px"></span></div>'.repeat(3) + '</div>';
+const hhmm = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 function load(date){
-  if (!S.data) app.innerHTML = '<div class="login card" style="text-align:center"><span class="spinner"></span><p class="muted" style="margin-top:10px">Loading squad\u2026</p></div>';
+  if (!S.data) app.innerHTML = SKEL_DASH;
   else document.body.style.cursor = 'progress';
   return api('getDashboard', S.session, date || S.date || '').then(d => {
     document.body.style.cursor = '';
-    S.data = d; S.date = d.date; S.user = d.user; render();
+    S.data = d; S.date = d.date; S.user = d.user; S.at = hhmm(); render();
   }).catch(e => { document.body.style.cursor = ''; toast(e.message, true); });
 }
 
@@ -155,7 +159,7 @@ function render(){
     + (tourSeen() || !window.driver ? '' : '<div class="hist tourbar" id="tourBar"><span>New here? A one-minute tour shows where everything is.</span><span><button class="btn sm" id="tourGo">Take the tour</button><button type="button" class="close" id="tourNo" aria-label="No thanks">\u2715</button></span></div>')
     + (d.isToday ? '' : '<div class="hist"><span>Viewing ' + esc(fmtDay(d.date)) + '. Day controls only change today.</span><button class="btn sm" id="today2">Back to today</button></div>')
     + '<div class="head"><div><h1>' + esc(dayLabel) + ' <span>' + esc(fmtDay(d.date, {day:'numeric', month:'long'})) + '</span></h1>'
-    + '<p class="muted" style="margin-top:4px">' + summaryLine(d) + '</p></div>'
+    + '<p class="muted" style="margin-top:4px">' + summaryLine(d) + (d.isToday && S.at ? ' <span class="live" title="New check-ins appear by themselves every minute"><i></i>Live \u00b7 updated ' + S.at + '</span>' : '') + '</p></div>'
     + '<div class="controls">' + controls(d) + '</div></div>'
     + tabs(d)
     + '<div class="panel" id="p-today"' + (S.tab === 'today' ? '' : ' hidden') + '>'
@@ -619,8 +623,8 @@ function openProfile(id){
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
   const row = S.data.rows.find(r => r.id === id);
-  dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody"><div class="card" style="padding:30px;text-align:center"><span class="spinner"></span></div></div>';
-  document.body.append(scrim, dr);
+  dr.innerHTML = '<div class="dr-h"><h2>' + esc(row ? row.name : '') + '</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="drBody">' + SKEL_PANEL + '</div>';
+  document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => { scrim.classList.add('on'); dr.classList.add('on'); });
   S.fixed = false;
   scrim.onclick = $('drClose').onclick = () => { closeOverlay(); if (S.fixed) { S.fixed = false; load(); } }; $('drClose').focus();
@@ -660,7 +664,19 @@ function guardClose(dr, close){
     };
   };
 }
+// Phone back gesture / browser Back closes the open panel (profile, Plan, Settings) instead of leaving the app.
+let ovPushed = false, ovSkip = false;
+function ovOpen(){ if (ovPushed || ovSkip) return; history.pushState({ pos: 'panel' }, ''); ovPushed = true; }
+window.addEventListener('popstate', () => {
+  if (ovSkip) { ovSkip = false; if ($('drawer')) ovOpen(); return; } // our own Back after closing in the app
+  if (!ovPushed) return;
+  ovPushed = false;
+  if ($('ask')) $('ask').remove();
+  const sc = $('scrim'); if (sc && sc.onclick) sc.onclick(); else closeOverlay();
+  if ($('drawer')) ovOpen(); // kept open (unsaved changes question): Back stays armed
+});
 function closeOverlay(){
+  if (ovPushed) { ovPushed = false; ovSkip = true; history.back(); }
   if ($('ask')) $('ask').remove();
   // A short exit (140 ms, quicker than the way in). The ids go at once so the page acts as closed straight away.
   ['drawer', 'scrim', 'modal'].forEach(id => { const el = $(id); if (!el) return; el.removeAttribute('id'); el.classList.remove('on'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 160); });
@@ -810,8 +826,8 @@ function openPlan(day){
   closeOverlay();
   const scrim = document.createElement('div'); scrim.className = 'scrim on'; scrim.id = 'scrim';
   const dr = document.createElement('aside'); dr.className = 'drawer wide'; dr.id = 'drawer'; dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true');
-  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody"><div class="card" style="padding:30px;text-align:center"><span class="spinner"></span></div></div>';
-  document.body.append(scrim, dr);
+  dr.innerHTML = '<div class="dr-h"><h2>Plan</h2><button class="close" aria-label="Close" id="drClose">\u2715</button></div><div class="dr-b" id="planBody">' + SKEL_PANEL + '</div>';
+  document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); load(); });
   S.planSel = day || null; S.planMonth = day ? day.slice(0, 7) : null; api('getPlan', S.session, 366).then(renderPlan).catch(e => $('planBody').innerHTML = '<div class="card empty">' + esc(e.message) + '</div>');
@@ -1037,12 +1053,14 @@ function openSettings(){
       + '<form id="addStaff" data-savewith="form" data-savename="New staff member" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" id="sFirst" placeholder="First name" required autocomplete="off"><input class="field" id="sLast" placeholder="Surname" autocomplete="off"></div><input class="field" id="sEmail" type="email" placeholder="Email" required autocomplete="off" style="margin-top:8px">'
       + '<details style="margin-top:8px"><summary class="link small" style="cursor:pointer">Or set a temporary password yourself</summary><input class="field" id="sPw" type="text" placeholder="Temporary password (10+ characters)" minlength="10" style="margin-top:8px" autocomplete="off"></details>'
       + '<button class="btn sm" id="sGo" style="margin-top:10px">Add and share invite</button><p class="muted small" style="margin-top:6px">You get a link to send them (WhatsApp, email\u2026). They use it to choose their own password.</p><p class="formerr" id="sErr"></p></form></div>' : '')
-    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Import past check-ins', 'Adds answers from the old system so z-scores work straight away. Days a player already has in the app are left alone. Stress, pain and able-to-train weren\u2019t in the old export, so they stay empty.') + '</h3><p class="muted small" style="margin-bottom:8px">Excel or CSV with Player, Date, Sleep Quality, Sleep Duration, Fatigue and RPE columns.</p><input type="file" id="impFile" accept=".xlsx,.csv,text/csv"><div id="impBox" aria-live="polite"></div></div>' : '')
     + '<form class="card" style="padding:16px" id="pwForm" data-savewith="form" data-savename="New password"><h3>Change password</h3><input class="field" id="pw0" type="password" placeholder="Current password" required style="margin-top:10px" autocomplete="current-password"><input class="field" id="pw1" type="password" placeholder="New password (10+ characters)" minlength="10" required style="margin-top:8px" autocomplete="new-password"><button class="btn sm" style="margin-top:10px">Update password</button><p class="formerr" id="pwErr"></p></form>'
+    + (admin ? '<details class="more"' + (S.moreOpen ? ' open' : '') + '><summary>More settings</summary>' : '')
+    + (admin ? '<div class="card" style="padding:16px"><h3 style="margin-bottom:6px">' + qtip('Import past check-ins', 'Adds answers from the old system so z-scores work straight away. Days a player already has in the app are left alone. Stress, pain and able-to-train weren\u2019t in the old export, so they stay empty.') + '</h3><p class="muted small" style="margin-bottom:8px">Excel or CSV with Player, Date, Sleep Quality, Sleep Duration, Fatigue and RPE columns.</p><input type="file" id="impFile" accept=".xlsx,.csv,text/csv"><div id="impBox" aria-live="polite"></div></div>' : '')
     + (owner ? '<form class="card" style="padding:16px" id="appUrlForm" data-savewith="form" data-savename="Player app address"><h3>' + qtip('Player app address', 'Where player links point. Leave empty to use this Google page. Copy links again after changing it.') + '</h3><input class="field" id="appUrl" type="url" placeholder="https://\u2026github.io/\u2026/" style="margin-top:10px" value="' + esc(S.appUrl || '') + '"><button class="btn sm" style="margin-top:10px">Save address</button><p class="formerr" id="auErr"></p></form>' : '')
     + (owner ? '<div class="card" style="padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3>Sign out all devices</h3><p class="muted small">Use if a device is lost.</p></div><button class="btn danger sm" id="outAll">Sign out all</button></div>' : '')
+    + (admin ? '</details>' : '')
     + '</div>';
-  document.body.append(scrim, dr);
+  document.body.append(scrim, dr); ovOpen();
   requestAnimationFrame(() => dr.classList.add('on'));
   scrim.onclick = $('drClose').onclick = guardClose(dr, () => { closeOverlay(); if (S.reload) { S.reload = false; load(); } });
   if ($('tourAgain')) $('tourAgain').onclick = () => { closeOverlay(); setTimeout(startTour, 350); };
@@ -1069,6 +1087,7 @@ function openSettings(){
       api('sendTestPush', S.session, w.value).then(() => toast('Test sent to ' + n)).catch(e => toast(e.message, true)).finally(() => $('rTest').disabled = false); };
   }
   api('getPushInfo', S.session).then(showRemind).catch(e => { const b = $('remindBox'); if (b) b.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>'; });
+  if (document.querySelector('details.more')) document.querySelector('details.more').ontoggle = e => { S.moreOpen = e.target.open; };
   if ($('impFile')) $('impFile').onchange = e => { const f = e.target.files[0]; if (f) importFile(f); };
   $('loadLinks').onclick = () => { S.lastImport = null; $('links').innerHTML = '<span class="spinner"></span>'; api('listPlayers', S.session).then(showPlayers).catch(e => { if ($('links')) $('links').textContent = e.message; }); };
   function showPlayers(ps){
@@ -1188,7 +1207,7 @@ function bindDash(){
 // Refresh today's view every 60s while visible (new check-ins appear without reloading).
 setInterval(() => {
   if (S.data && S.data.isToday && document.visibilityState === 'visible' && !$('drawer') && S.session)
-    api('getDashboard', S.session, S.data.date).then(d => { S.data = d; const y = scrollY; render(); scrollTo(0, y); }).catch(() => {});
+    api('getDashboard', S.session, S.data.date).then(d => { S.data = d; S.at = hhmm(); const y = scrollY; render(); scrollTo(0, y); }).catch(() => {});
 }, 60000);
 
 boot();

@@ -91,7 +91,7 @@ body[data-view="squad"] #squadSec{margin-bottom:12px}
 .sidecard .link.small{font-size:13px;margin-top:6px}
 .att .act{font-size:14.5px;color:var(--text);line-height:1.4}
 .att .why{font-size:13px;color:var(--muted);line-height:1.4}
-.att .note{font-size:12.5px;color:var(--muted);background:none;padding:0;margin:0;font-style:italic}
+.att .note{font-size:13px;color:var(--muted);background:none;padding:0;margin:0;font-style:italic}
 .att .act b{color:var(--text)}
 .empty{padding:22px;display:flex;align-items:center;gap:12px;color:var(--muted)}
 .empty svg{width:22px;height:22px;color:var(--good-ink)}
@@ -124,7 +124,7 @@ td.name{font-weight:620}
 .v.zrev{color:var(--warn-ink)}
 .v.zact{background:var(--warn-wash);color:var(--warn-ink)}
 .zrow{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
-.zrow .s-l{flex:1 0 100%;font-size:12.5px;color:var(--muted);font-weight:600}
+.zrow .s-l{flex:1 0 100%;font-size:13px;color:var(--muted);font-weight:600}
 .flagtxt{font-size:13px;color:var(--muted);max-width:280px}
 .trends{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
 .hmap{padding:14px 16px 12px}
@@ -199,7 +199,7 @@ body.printing #printRep span.hm{display:inline-flex;align-items:center;justify-c
 body.printing #printRep span.hm.rev{background:#fde3a1}body.printing #printRep span.hm.act{background:var(--warn)}body.printing #printRep span.hm.stop{background:var(--crit);color:#fff}
 body.printing #printRep .rn{margin:3px 0;break-inside:avoid}
 body.printing #printRep .foot{margin-top:18px;color:#888;font-size:9.5px;text-align:center}
-.hlegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.hlegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:13px;color:var(--muted)}
 .hlegend span{display:inline-flex;align-items:center;gap:6px}
 .hlegend i.hm{height:16px;min-width:16px;width:16px;font-size:10px;border-radius:4px}
 .chart{padding:16px}
@@ -230,9 +230,9 @@ body:has(.drawer.on){overflow:hidden}
 .dr-b{padding:18px 20px 60px;display:flex;flex-direction:column;gap:16px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat{padding:14px}
-.stat .s-l{font-size:12.5px;color:var(--muted);font-weight:600}
+.stat .s-l{font-size:13px;color:var(--muted);font-weight:600}
 .stat .s-v{font-size:22px;font-weight:680}
-.stat .s-d{font-size:12px;color:var(--muted)}
+.stat .s-d{font-size:13px;color:var(--muted)}
 .entries .row{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px}
 .entries .row:last-child{border-bottom:0}
 .entries .vals{display:flex;flex-wrap:wrap;gap:6px 14px}
@@ -284,7 +284,7 @@ body:has(.drawer.on){overflow:hidden}
 .modal{max-width:560px}
 .late{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--warn-ink);background:var(--warn-wash);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}
 .tm .late{margin:0 4px 0 0}
-.entries .fix{font-size:12.5px;color:var(--muted);font-weight:600;margin-left:6px}
+.entries .fix{font-size:13px;color:var(--muted);font-weight:600;margin-left:6px}
 .entries .fix:hover{color:var(--text)}
 .entries .fix[data-redo]{display:block;margin:8px 0 0}
 .rpefix{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}
@@ -321,6 +321,15 @@ body:has(.drawer.on){overflow:hidden}
   td.statuscell{display:none}
   .entries .row{grid-template-columns:1fr}
 }
+.skk{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.skk .card{padding:18px}
+@media (max-width:700px){.skk{grid-template-columns:1fr 1fr}}
+.live{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:13px;color:var(--muted);white-space:nowrap}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 20%,transparent)}
+details.more{display:grid;gap:14px}
+details.more>summary{cursor:pointer;list-style:none;padding:10px 4px;color:var(--muted);font-weight:600;font-size:14px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:'\203a';display:inline-block;margin-right:8px;transition:transform .15s}
+details.more[open]>summary::before{transform:rotate(90deg)}
 </style>
 </head>
 <body>
