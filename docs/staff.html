@@ -44,6 +44,7 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 
 <style>
 :root{
+  --u:1px; /* text unit: 1px here; the player app ties it to the phone's text size */
   --bg:#f5f5f7; --card:#fff; --text:#1d1d1f; --muted:#6e6e73; --faint:#86868b;
   --line:#e5e5ea; --line2:#d2d2d7; --hover:#f0f0f3;
   --brand:#17352e; --brand2:#1f5c4a; --brand-wash:#e8f1ee;
@@ -57,16 +58,16 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+body{margin:0;background:var(--bg);color:var(--text);font:calc(15*var(--u))/1.45 var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
 h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.02em}
-h1{font-size:28px;line-height:1.15}
-h2{font-size:19px}
-h3{font-size:15px}
+h1{font-size:calc(28*var(--u));line-height:1.15}
+h2{font-size:calc(19*var(--u))}
+h3{font-size:calc(15*var(--u))}
 p{margin:0}
 .num{font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
-.small{font-size:13px}
-.tiny{font-size:13px}
+.small{font-size:calc(13*var(--u))}
+.tiny{font-size:calc(13*var(--u))}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
@@ -83,13 +84,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .btn.secondary{background:var(--hover);color:var(--text)}
 .btn.ghost{background:transparent;color:var(--brand2);padding:8px 10px}
 .btn.danger{background:var(--crit-wash);color:var(--crit-ink)}
-.btn.sm{padding:7px 14px;font-size:13px}
-.field{display:block;width:100%;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-sm);font:inherit;background:#fff;color:var(--text)}
+.btn.sm{padding:7px 14px;font-size:calc(13*var(--u))}
+.field{display:block;width:100%;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r-sm);font:inherit;background:var(--field,#fff);color:var(--text)}
 .field:focus{border-color:var(--brand2);outline:none;box-shadow:0 0 0 3px var(--ring)}
-label.lbl{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
+label.lbl{display:block;font-weight:600;font-size:calc(13*var(--u));margin:14px 0 6px}
 
 /* status chips: icon + words, never colour alone */
-.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;font-weight:600;white-space:nowrap;line-height:1.5}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px 3px 8px;font-size:calc(13*var(--u));font-weight:600;white-space:nowrap;line-height:1.5}
 .chip svg{width:13px;height:13px;flex:none}
 .chip.crit{background:var(--crit-wash);color:var(--crit-ink)}
 .chip.warn{background:var(--warn-wash);color:var(--warn-ink)}
@@ -99,26 +100,26 @@ label.lbl{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
 
 /* segmented control */
 .seg{display:inline-flex;background:#e9e9ee;border-radius:10px;padding:2px;gap:2px}
-.seg button{border:0;background:transparent;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:600;color:#3a3a3c}
+.seg button{border:0;background:transparent;padding:6px 14px;border-radius:8px;font-size:calc(13*var(--u));font-weight:600;color:#3a3a3c}
 .seg button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);color:var(--text)}
 .seg button:disabled{opacity:.5;cursor:default}
 
 /* instant tooltips */
-.tip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:transparent;border:1.5px solid var(--faint);color:var(--faint);font-size:11px;font-weight:700;font-style:normal;cursor:help;vertical-align:middle;margin-left:4px;padding:0;line-height:1}
+.tip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:transparent;border:1.5px solid var(--faint);color:var(--faint);font-size:calc(11*var(--u));font-weight:700;font-style:normal;cursor:help;vertical-align:middle;margin-left:4px;padding:0;line-height:1}
 [data-tip]{position:relative}
 .qh{cursor:help;border-radius:4px;display:inline-flex;align-items:center;gap:5px}
 .qh:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.qq{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:var(--hover);color:var(--muted);font:700 10px/1 var(--font);font-style:normal;letter-spacing:0;text-transform:none;opacity:0;transition:opacity .15s;flex:none}
+.qq{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:var(--hover);color:var(--muted);font:700 calc(10*var(--u))/1 var(--font);font-style:normal;letter-spacing:0;text-transform:none;opacity:0;transition:opacity .15s;flex:none}
 .qh:hover .qq,.qh:focus-visible .qq,.qh.on .qq{opacity:1}
 .qh.on .qq{background:var(--text);color:#fff}
-h2 .qq{width:18px;height:18px;font-size:11px}
+h2 .qq{width:18px;height:18px;font-size:calc(11*var(--u))}
 @media (hover:none){.qq{opacity:.75}}
-.helpbox{position:fixed;left:0;top:0;z-index:90;max-width:260px;background:#1d1d1f;color:#fff;font:450 12.5px/1.4 var(--font);letter-spacing:0;text-transform:none;padding:8px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none;animation:fadein .12s ease-out}
+.helpbox{position:fixed;left:0;top:0;z-index:90;max-width:260px;background:#1d1d1f;color:#fff;font:450 calc(12.5*var(--u))/1.4 var(--font);letter-spacing:0;text-transform:none;padding:8px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none;animation:fadein .12s ease-out}
 [data-tip].tip-right:hover::after,[data-tip].tip-right:focus-visible::after,[data-tip].tip-right.show-tip::after{left:auto;right:-6px;transform:none}
 [data-tip].tip-left:hover::after,[data-tip].tip-left:focus-visible::after,[data-tip].tip-left.show-tip::after{left:-6px;transform:none}
 
 /* toast */
-.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:#1d1d1f;color:#fff;padding:12px 18px;border-radius:14px;font-weight:550;font-size:14px;z-index:100;transition:all .25s;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:#1d1d1f;color:#fff;padding:12px 18px;border-radius:14px;font-weight:550;font-size:calc(14*var(--u));z-index:100;transition:all .25s;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);box-shadow:0 10px 30px rgba(0,0,0,.2)}
 .toast{transition:opacity .14s,transform .14s}
 .toast.show{opacity:1;transform:translate(-50%,0);transition:opacity .22s,transform .25s cubic-bezier(.2,.8,.2,1)}
 .toast svg{width:18px;height:18px;flex:none}
@@ -135,9 +136,9 @@ h2 .qq{width:18px;height:18px;font-size:11px}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}}
 .fl{position:relative}
 .fl .field{padding-top:22px;padding-bottom:7px}
-.fl label{position:absolute;left:15px;top:14px;color:var(--muted);font-size:15px;pointer-events:none;transition:top .12s,font-size .12s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;right:12px}
-.fl .field:focus + label,.fl .field:not(:placeholder-shown) + label{top:6px;font-size:11.5px;font-weight:600;letter-spacing:.01em}
-.fl .field:-webkit-autofill + label{top:6px;font-size:11.5px;font-weight:600}
+.fl label{position:absolute;left:15px;top:14px;color:var(--muted);font-size:calc(15*var(--u));pointer-events:none;transition:top .12s,font-size .12s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;right:12px}
+.fl .field:focus + label,.fl .field:not(:placeholder-shown) + label{top:6px;font-size:calc(11.5*var(--u));font-weight:600;letter-spacing:.01em}
+.fl .field:-webkit-autofill + label{top:6px;font-size:calc(11.5*var(--u));font-weight:600}
 /* Touch screens: every control at least 44 px high (Apple/Google minimum). */
 @media (pointer:coarse){
   .btn,.btn.sm{min-height:44px}
@@ -551,7 +552,7 @@ html[data-vt="tab"]::view-transition-new(day){animation:.2s ease-out both vtFade
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctip" id="ctip" hidden></div>
-<script>const BOOT = {"version":"0.7.23"};</script>
+<script>const BOOT = {"version":"0.7.24"};</script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
