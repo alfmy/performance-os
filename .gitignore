@@ -1,3 +1,6 @@
 .clasprc.json
 node_modules/
 *.log
+
+# Screenshots stay out of the public repository (they can show names)
+test/out/

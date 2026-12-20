@@ -50,12 +50,12 @@ Also: renamed a duplicate `num_` helper in Analytics.js (it was overridden by Db
 
 ## 2026-12-18 · v0.7.1 · Plan as a month calendar; time-saving bug
 
-**Bug (Sam):** typing 06:43 saved 06:04. The time box reports each finished part (06:00, 06:04, 06:43) and every one
+**Bug (owner):** typing 06:43 saved 06:04. The time box reports each finished part (06:00, 06:04, 06:43) and every one
 triggered a save; a slow reply then redrew the row with the half-typed time. **Fix:** a day is now edited in a small panel
 and saved once with **Save**; the calendar shows the change at once while the server catches up.
 **Plan is a month calendar** (Mon–Sun), each day showing W (wellness) and RPE times, rest days greyed, a red dot for
 days changed from the weekly default. Click a day to edit; months ahead up to 10 weeks. Weekly default unchanged below.
-Considered: keep the list with a debounce (still long scrolling, Sam asked for a calendar).
+Considered: keep the list with a debounce (still long scrolling, the owner asked for a calendar).
 **Share link (v0.7.1):** "Copy link" became "Share link". On a phone it opens the phone's own share sheet (WhatsApp,
 Mail, Messages…); on a computer a small menu: WhatsApp, Email, Text message, Copy link. After "Reset link" the menu
 opens for the new link. No server email needed for players. Considered: emailing links from Apps Script (kept for staff invites).
@@ -71,20 +71,20 @@ The token is in the # part of the link (never sent to a server log) and only its
 
 ## 2026-12-18 · v0.7.3 · Staff links are shared, not emailed
 
-v0.7.2's emails never arrived. example.com mail is on Microsoft 365 (MX outlook.com); its SPF does not include Google
-and DMARC is p=quarantine, so mail Apps Script sends as owner@example.com is quarantined everywhere, with no error.
-**Decision (Sam, option 1):** the app makes one-time links and the owner shares them like player links:
+v0.7.2's emails never arrived. The club's mail is on Microsoft 365 (MX outlook.com); its SPF does not include Google
+and DMARC is p=quarantine, so mail Apps Script sends as the owner's club address is quarantined everywhere, with no error.
+**Decision (owner, option 1):** the app makes one-time links and the owner shares them like player links:
 invite (3 days) on adding a staff member, **Reset password** per staff member (24 hours), `ownerResetLink` in the editor for the owner.
 "Forgot password?" now tells staff to ask the owner. Considered: club IT adds Google to SPF/DKIM; a mail service (Postmark).
 
-## To revisit · Staff password resets depend on the owner (noted 2026-12-18, Sam)
+## To revisit · Staff password resets depend on the owner (noted 2026-12-18)
 
-Fine for the early days, but if Sam is unavailable a staff member who forgets their password is locked out.
+Fine for the early days, but if the owner is unavailable a staff member who forgets their password is locked out.
 Options, roughly in order of effort:
 1. **Second admin**: let the owner make another staff member an "admin" who can also share invite/reset links. No outside help needed (~1 hour).
-2. **Club IT allows Google to send as @example.com** (add Google to SPF, set up DKIM): self-service "Forgot password" emails work again (code from v0.7.2 is in git history).
+2. **Club IT allows Google to send from the club's domain** (add Google to SPF, set up DKIM): self-service "Forgot password" emails work again (code from v0.7.2 is in git history).
 3. **Send from Outlook via Microsoft Graph** (an app registration in the club's Microsoft 365): emails come from a real club mailbox. Needs IT.
-4. **A mail service** (Postmark, Brevo…) on a sub-domain such as app.example.com. Needs an account and DNS changes.
+4. **A mail service** (Postmark, Brevo…) on a sub-domain of the club's domain. Needs an account and DNS changes.
 
 **Done in v0.7.4:** option 1 (admins). Options 2–4 stay open for self-service resets.
 
@@ -97,7 +97,7 @@ Options, roughly in order of effort:
 - Players can turn reminders on before answering (the card used to appear only afterwards).
 
 ## 2026-12-18 · v0.7.5 · Offline check-ins, heat-map, weekly report, new charts, tour
-Sam asked for everything on the list except staff notes.
+The owner asked for everything on the list except staff notes.
 - **No signal:** answers are saved on the phone and sent when there's a connection. The phone sends the time the
   answer was given; the server trusts it only for earlier the same day (max 12 h), so a player can't move an answer to
   another day. Worst case a player could claim an earlier time on the same day, which only affects their own entry.
@@ -106,4 +106,4 @@ Sam asked for everything on the list except staff notes.
   leading ' so nothing runs as a formula. Printing uses the browser's "Save as PDF". No new permissions; audited.
 - **uPlot** replaces the hand-drawn SVG charts; **driver.js** gives the one-minute tour. Both are bundled into
   `src/Vendor.html` (no CDN at run time, ~100 KB, MIT).
-- Not done: staff notes on players (Sam: not wanted).
+- Not done: staff notes on players (owner: not wanted).

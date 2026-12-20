@@ -57,7 +57,7 @@ Settings → Staff access (owner or admin): enter first name, surname + email �
 Outlook, text…). They open it and choose their own password (link works once, 3 days). Forgot password: the owner or an admin taps
 **Reset password** next to their name and shares the new link (works once, 24 hours). Owner locked out: run
 `ownerResetLink` in the Apps Script editor and open the link in the Execution log.
-The app sends no email: the club's mail is on Outlook and its domain does not allow Google to send as @example.com.
+The app sends no email: the club's mail is on Outlook and its domain does not allow Google to send email for it.
 
 The owner can **Make admin** on any staff member: admins can add and remove staff and share invite/reset links.
 Only the owner can make or remove admins, change the app link, or sign every device out (checked on the server).

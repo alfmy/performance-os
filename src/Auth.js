@@ -223,7 +223,7 @@ function signOutEveryone(session) {
 }
 
 /* ---------- Staff invites and password resets: one-time links the owner shares ---------- */
-// The club's mail runs on Outlook and its domain does not let Google send as @example.com, so the app sends no email.
+// The club's mail runs on Outlook and its domain does not let Google send email for it, so the app sends no email.
 // The owner shares the link (WhatsApp, their own Outlook…). Link: staff.html#set=<token>; only a hash is stored.
 const INVITE_HOURS = 72, RESET_HOURS = 24;
 
