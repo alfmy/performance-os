@@ -65,6 +65,7 @@ function create(seed) {
   let lockHeld = false;
   const triggers = [];
   const mails = [];
+  const logs = [];
   const net = {
     log: [], gone: new Set(),
     reply(code, body) { return { getResponseCode: () => code, getContentText: () => JSON.stringify(body) }; },
@@ -101,7 +102,7 @@ function create(seed) {
       getProjectTriggers: () => triggers.map(h => ({ getHandlerFunction: () => h })),
       newTrigger: h => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => triggers.push(h) }) }) })
     },
-    Logger: { log() { } },
+    Logger: { log(m) { logs.push(String(m)); } },
     // Fake Google: answers the OAuth and FCM requests; tests can choose the answer per device token.
     UrlFetchApp: {
       fetch: (url, o) => net.handle(url, o),
@@ -126,7 +127,7 @@ function create(seed) {
   context.globalThis = context;
   context.ContentService = { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) };
   fs.readdirSync(SRC).filter(f => f.endsWith('.js')).sort().forEach(f => vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), context, { filename: f }));
-  return { ctx: context, sheets, props, cache, stats, net, triggers, mails, call: (fn, ...a) => context[fn](...a) };
+  return { ctx: context, sheets, props, cache, stats, net, triggers, mails, logs, call: (fn, ...a) => context[fn](...a) };
 }
 
 // Fictional demo database: 22 players, `days` days of history.

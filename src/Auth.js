@@ -253,14 +253,16 @@ function staffLink(session, email) {
   return { url: url, kind: kind, name: u.name, email: u.email, hours: kind === 'invite' ? INVITE_HOURS : RESET_HOURS };
 }
 
-/** Editor only (owner locked out): run it and copy the link from the Execution log. */
+/**
+ * Owner locked out: run in the Apps Script editor and copy the link from the Execution log.
+ * Any web page visitor can call this (no trailing _, so the editor can run it): it must never return the link.
+ */
 function ownerResetLink() {
   const o = staffList_().find(x => x.role === 'owner');
   if (!o) throw Error('No owner account yet.');
   const url = makePwLink_(o, 'reset');
   audit_('script editor', 'Owner reset link made', o.email);
   Logger.log('Open this within 24 hours to choose a new password for ' + o.email + ':\n' + url);
-  return url;
 }
 
 /** Public: check a one-time link before showing the form. */

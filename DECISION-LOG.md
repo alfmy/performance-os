@@ -2,6 +2,13 @@
 
 Choices that shape the app, with the reason and what else was considered. Newest first.
 
+## 2026-12-21 · Owner reset link is logged, never returned
+
+**Security fix:** `ownerResetLink` has no sign-in check (it is run from the script editor) but could also be called
+from any web app page, and returned the link: anyone could take over the owner account. It now only writes the link
+to the Execution log. A visitor can still call it, which cancels an earlier unused owner link but reveals nothing.
+Considered: renaming it `ownerResetLink_` (rejected: the editor can't run private functions).
+
 ## 2026-12-17 · v0.6.7
 
 **Red means one thing on staff screens: a player said they can't train.**
