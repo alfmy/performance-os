@@ -475,7 +475,8 @@ test('staff links: invite sets own password via a one-time link; owner makes res
   assert.throws(() => g.call('staffLogin', 'coach@example.com', 'my-own-password-1'), /incorrect/);
   assert.ok(g.call('staffLogin', 'coach@example.com', 'brand-new-password').session);
   // owner locked out: link from the editor
-  const ou = g.call('ownerResetLink');
+  assert.equal(g.call('ownerResetLink'), undefined, 'a web visitor must never be handed the link');
+  const ou = g.logs.at(-1).match(/\S+#set=[a-f0-9]{64}/)[0];
   g.call('staffSetPassword', ou.split('#set=')[1], 'owner-new-password');
   assert.ok(g.call('staffLogin', 'o@c.nl', 'owner-new-password').session);
   // garbage tokens
